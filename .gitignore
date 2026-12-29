@@ -1,0 +1,30 @@
+# Arquivos de sistema operacional (Windows / OneDrive / macOS / Linux)
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+*~
+
+# Editores e IDEs
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+
+# Logs, caches e arquivos temporários
+*.log
+*.tmp
+*.bak
+.cache/
+.env
+.env.*
+node_modules/
+dist/

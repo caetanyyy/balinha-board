@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Balinha Board — Radar Musical 16-Bit &amp; Groovebox</title>
+  <meta
+    name="description"
+    content="Radar naval musical retrô 16-bit cor-de-rosa com 3 sintetizadores simultâneos, escalas musicais, drum machine 909/808 e jardim/aquário em pixel-art."
+  />
+  <meta name="theme-color" content="#ff4da6" />
+  <meta property="og:title" content="Balinha Board — Radar Musical 16-Bit &amp; Groovebox" />
+  <meta
+    property="og:description"
+    content="Groovebox radial polifônica em pixel-art cor-de-rosa com 3 synths, 21 timbres Web Audio, drum machine TR-909/808 e jardim/aquário interativo."
+  />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="crt-scanlines" aria-hidden="true"></div>
+
+  <main class="console-shell">
+    <header class="console-header">
+      <div class="header-badge">3X MULTI-SYNTH // 909 // 16-BIT</div>
+      <h1>BALINHA BOARD</h1>
+      <div class="header-status">
+        <span class="led-dot"></span> <span id="header-status-text">MODO FLORES ATIVO</span>
+      </div>
+    </header>
+
+    <div class="console-body">
+      <!-- Coluna Esquerda: Seletor Flores/Tubarões + Jardim/Aquário + Radar CRT -->
+      <section class="radar-viewport-panel" aria-label="Habitat e Visor do Radar">
+        <div class="theme-switcher" role="group" aria-label="Escolher entre Flores e Tubarões">
+          <button type="button" class="theme-switch-btn active" data-theme="flowers">
+            🌸 FLORES (JARDIM)
+          </button>
+          <button type="button" class="theme-switch-btn" data-theme="sharks">
+            🦈 TUBARÕES (AQUÁRIO)
+          </button>
+        </div>
+
+        <div class="garden-frame">
+          <div class="garden-topbar">
+            <span class="garden-title" id="habitat-title">JARDIM DAS DESCOBERTAS</span>
+            <div class="garden-meta">
+              <span class="garden-counter" id="garden-count">0 / 20</span>
+              <label for="select-garden-limit" class="sr-label">MÁX:</label>
+              <select id="select-garden-limit" class="garden-limit-select" title="Limite máximo no visor superior">
+                <option value="10">10 flores</option>
+                <option value="20" selected>20 flores</option>
+                <option value="30">30 flores</option>
+                <option value="42">42 flores</option>
+              </select>
+            </div>
+          </div>
+          <div class="garden-canvas-wrap">
+            <canvas id="garden-canvas" width="256" height="56"></canvas>
+          </div>
+        </div>
+
+        <div class="bezel-frame">
+          <div class="corner-screw tl"></div>
+          <div class="corner-screw tr"></div>
+          <div class="corner-screw bl"></div>
+          <div class="corner-screw br"></div>
+
+          <div class="cardinal-label north">000° N</div>
+          <div class="cardinal-label east">090° L</div>
+          <div class="cardinal-label south">180° S</div>
+          <div class="cardinal-label west">270° O</div>
+
+          <div class="canvas-wrapper">
+            <canvas id="radar-canvas" width="256" height="256" title="Clique no radar para plantar notas no Synth selecionado!"></canvas>
+          </div>
+        </div>
+
+        <p class="radar-hint" id="radar-hint">PASSE O MOUSE OU CLIQUE NO RADAR PARA PLANTAR NOTAS!</p>
+
+        <!-- Barra de Telemetria Compacta abaixo do Radar -->
+        <div class="telemetry-strip">
+          <div class="stat-box">
+            <span class="stat-label">ÂNGULO</span>
+            <span class="stat-value" id="stat-angle">0.00 rad</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">VARRIDO</span>
+            <span class="stat-value" id="stat-swept">0.0 rad</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BOLINHAS</span>
+            <span class="stat-value highlight" id="stat-targets">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label" id="label-bloomed">FLORES TOCADAS</span>
+            <span class="stat-value highlight-bloom" id="stat-bloomed">0</span>
+          </div>
+          <div class="stat-box wide">
+            <div class="last-contact-row">
+              <span class="stat-label">ÚLTIMA NOTA:</span>
+              <span class="stat-value highlight-bloom" id="stat-last-hit">AGUARDANDO...</span>
+              <span class="flower-tag" id="stat-species">---</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Coluna Direita: Escala Global -> 3 Abas de Synth -> Ritmo/Posição -> Bateria & Sistema -->
+      <aside class="controls-panel">
+        <!-- 1. ESCALA GLOBAL (Compartilhada pelos 3 Synths) -->
+        <section class="retro-card">
+          <h2 class="card-title">AFINAÇÃO &amp; ESCALA GLOBAL DOS SYNTHS</h2>
+          <div class="scale-top-grid">
+            <div class="field-cell">
+              <label for="select-root">NOTA (TÔNICA)</label>
+              <select id="select-root" class="retro-select"></select>
+            </div>
+            <div class="field-cell">
+              <label for="select-scale">ESCALA MUSICAL</label>
+              <select id="select-scale" class="retro-select"></select>
+            </div>
+            <div class="field-cell">
+              <label for="select-octaves">OITAVAS</label>
+              <select id="select-octaves" class="retro-select">
+                <option value="1">1 Oitava</option>
+                <option value="2" selected>2 Oitavas</option>
+                <option value="3">3 Oitavas</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="button" id="btn-direction" class="retro-btn full-width-btn">
+            RETA: CENTRO GRAVE → BORDA AGUDO
+          </button>
+
+          <div class="scale-readout">
+            <div id="scale-notes-preview" class="scale-notes-line">NOTAS: C · D# · F · G · A#</div>
+            <div id="scale-freq-range" class="scale-range-line">Centro: C4 → Borda: C6</div>
+          </div>
+        </section>
+
+        <!-- 2. AS 3 ABINHAS DE SYNTH + CONTROLES INDIVIDUAIS DE TIMBRE, RITMO E POSIÇÃO -->
+        <section class="retro-card synth-multi-card">
+          <div class="synth-tabs-bar" role="tablist" aria-label="Abas dos 3 Synths">
+            <div class="synth-tab-item synth-c0 is-selected" data-synth="0">
+              <button type="button" class="synth-tab-select" data-synth-select="0">
+                <span class="synth-color-dot dot-0"></span> SYNTH 1
+              </button>
+              <button type="button" class="synth-tab-power is-on" data-synth-power="0" title="Ligar/Desligar Synth 1">
+                ON
+              </button>
+            </div>
+
+            <div class="synth-tab-item synth-c1" data-synth="1">
+              <button type="button" class="synth-tab-select" data-synth-select="1">
+                <span class="synth-color-dot dot-1"></span> SYNTH 2
+              </button>
+              <button type="button" class="synth-tab-power is-on" data-synth-power="1" title="Ligar/Desligar Synth 2">
+                ON
+              </button>
+            </div>
+
+            <div class="synth-tab-item synth-c2 is-disabled" data-synth="2">
+              <button type="button" class="synth-tab-select" data-synth-select="2">
+                <span class="synth-color-dot dot-2"></span> SYNTH 3
+              </button>
+              <button type="button" class="synth-tab-power" data-synth-power="2" title="Ligar/Desligar Synth 3">
+                OFF
+              </button>
+            </div>
+          </div>
+
+          <!-- Painel Individual do Synth Selecionado -->
+          <div id="synth-editor-box" class="synth-editor-box" data-synth-idx="0">
+            <div class="synth-top-row">
+              <button type="button" id="btn-synth-enable" class="retro-btn synth-enable-btn is-on">
+                ● SYNTH 1: ATIVO
+              </button>
+              <div class="field-cell synth-timbre-cell">
+                <select id="select-timbre" class="retro-select" aria-label="Timbre do Synth"></select>
+              </div>
+            </div>
+
+            <div class="synth-macros-trio">
+              <div class="control-group compact">
+                <div class="label-row">
+                  <label for="input-synth-vol">VOL</label>
+                  <span class="val-badge" id="val-synth-vol">90%</span>
+                </div>
+                <input
+                  type="range"
+                  id="input-synth-vol"
+                  min="0.00"
+                  max="1.20"
+                  step="0.05"
+                  value="0.90"
+                />
+              </div>
+
+              <div class="control-group compact">
+                <div class="label-row">
+                  <label for="input-cutoff">FILTRO</label>
+                  <span class="val-badge" id="val-cutoff">100%</span>
+                </div>
+                <input
+                  type="range"
+                  id="input-cutoff"
+                  min="0.30"
+                  max="2.20"
+                  step="0.05"
+                  value="1.00"
+                />
+              </div>
+
+              <div class="control-group compact">
+                <div class="label-row">
+                  <label for="input-echo">ECO DUB</label>
+                  <span class="val-badge" id="val-echo">35%</span>
+                </div>
+                <input
+                  type="range"
+                  id="input-echo"
+                  min="0.00"
+                  max="0.85"
+                  step="0.02"
+                  value="0.30"
+                />
+              </div>
+            </div>
+
+            <!-- Seletor de Ritmo e Posição deste Synth -->
+            <div class="mode-tabs" role="tablist" aria-label="Modo de geração do Synth">
+              <button type="button" class="mode-tab active" data-mode="rhythm">RITMO FIXO</button>
+              <button type="button" class="mode-tab" data-mode="random">ALEATÓRIO (X RAD)</button>
+              <button type="button" class="mode-tab" data-mode="hybrid">MISTO</button>
+            </div>
+
+            <!-- Subpainel: Sequenciador de Ritmo Fixo do Synth -->
+            <div id="panel-rhythm-box" class="mode-subpanel">
+              <div class="rhythm-selectors">
+                <div class="field-cell">
+                  <label for="select-rhythm">PADRÃO RÍTMICO</label>
+                  <select id="select-rhythm" class="retro-select"></select>
+                </div>
+                <div class="field-cell">
+                  <label for="select-motion">MELODIA DAS BATIDAS (AUTO)</label>
+                  <select id="select-motion" class="retro-select">
+                    <option value="random_scale" selected>Sorteio na Escala</option>
+                    <option value="wave">Onda (Vai e Volta)</option>
+                    <option value="arp_up">Arpejo Subindo</option>
+                    <option value="arp_down">Arpejo Descendo</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Seletor de Nota da Escala e Modo (Nota Única vs Acorde) por Posição do Compasso -->
+              <div class="note-brush-box">
+                <div class="note-brush-header">
+                  <span class="note-brush-title">NOTA DO PASSO:</span>
+                  <div class="brush-type-pills" role="group" aria-label="Modo Nota Única ou Acorde">
+                    <button type="button" class="brush-type-btn active" data-brush-type="1">
+                      ● NOTA ÚNICA
+                    </button>
+                    <button type="button" class="brush-type-btn" data-brush-type="2">
+                      ◆ ACORDE
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    id="btn-reset-step-notes"
+                    class="note-reset-btn"
+                    title="Limpa as notas fixas deste Synth para que os passos usem a Melodia das Batidas"
+                  >
+                    NOTAS → AUTO
+                  </button>
+                </div>
+                <div
+                  id="synth-note-pills"
+                  class="synth-note-pills"
+                  role="group"
+                  aria-label="Notas disponíveis na escala selecionada"
+                ></div>
+              </div>
+
+              <div class="step-grid-header">
+                <div class="compasso-size-bar">
+                  <span>COMPASSO:</span>
+                  <div class="size-pills" role="group" aria-label="Tamanho do compasso do Synth">
+                    <button type="button" class="size-pill synth-size-btn" data-steps="4">4</button>
+                    <button type="button" class="size-pill synth-size-btn" data-steps="8">8</button>
+                    <button type="button" class="size-pill synth-size-btn active" data-steps="16">16</button>
+                    <button type="button" class="size-pill synth-size-btn" data-steps="32">32</button>
+                  </div>
+                </div>
+                <span class="step-legend">Esq.: Aplicar/Off | Dir.: ●/◆</span>
+              </div>
+              <div id="step-grid" class="step-grid" data-steps="16" aria-label="Grade de passos rítmicos"></div>
+            </div>
+
+            <!-- Subpainel: Sorteio Aleatório por Radianos (Poisson) do Synth -->
+            <div id="panel-random-box" class="mode-subpanel is-hidden">
+              <div class="control-group">
+                <div class="label-row">
+                  <label for="input-rate-number">1 ALVO A CADA <strong class="pink-accent">X</strong> RAD (MÉDIA):</label>
+                </div>
+
+                <div class="rate-input-row">
+                  <input
+                    type="range"
+                    id="input-rate-rad"
+                    min="0.10"
+                    max="6.28"
+                    step="0.01"
+                    value="0.85"
+                  />
+                  <div class="number-unit-wrap">
+                    <input
+                      type="number"
+                      id="input-rate-number"
+                      min="0.08"
+                      max="12.56"
+                      step="0.05"
+                      value="0.85"
+                    />
+                    <span>rad</span>
+                  </div>
+                </div>
+
+                <div class="sub-info-row">
+                  <span>Processo de Poisson: λ = 1/X</span>
+                  <span id="expected-per-turn">~7.4 alvos / volta (2π)</span>
+                </div>
+
+                <div class="presets-row" role="group" aria-label="Atalhos em radianos">
+                  <button type="button" class="preset-btn" data-rad="0.26">π/12</button>
+                  <button type="button" class="preset-btn" data-rad="0.52">π/6</button>
+                  <button type="button" class="preset-btn active" data-rad="0.85">0.85</button>
+                  <button type="button" class="preset-btn" data-rad="1.57">π/2</button>
+                  <button type="button" class="preset-btn" data-rad="3.14">π</button>
+                  <button type="button" class="preset-btn" data-rad="6.28">2π</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. DRUM MACHINE (909/808) & SISTEMA GLOBAL -->
+        <section class="retro-card">
+          <h2 class="card-title">DRUM MACHINE &amp; SISTEMA GLOBAL</h2>
+
+          <div class="drum-machine-box">
+            <div class="drum-header-row">
+              <button type="button" id="btn-drum-toggle" class="retro-btn drum-toggle-btn is-on">
+                BATERIA: ON
+              </button>
+              <div class="drum-vol-inline">
+                <label for="input-drum-vol">VOL</label>
+                <input
+                  type="range"
+                  id="input-drum-vol"
+                  min="0.00"
+                  max="1.20"
+                  step="0.05"
+                  value="0.85"
+                />
+                <span class="val-badge" id="val-drum-vol">85%</span>
+              </div>
+              <button
+                type="button"
+                id="btn-drum-clear-track"
+                class="retro-btn action-plum drum-clear-btn"
+                title="Clique: limpa o sample atual | Botão direito: limpa todas as peças"
+              >
+                LIMPAR PEÇA
+              </button>
+            </div>
+
+            <div class="drum-selectors-row">
+              <div class="field-cell">
+                <label for="select-drum-kit">MÁQUINA (KIT)</label>
+                <select id="select-drum-kit" class="retro-select">
+                  <option value="909" selected>Roland TR-909 (House)</option>
+                  <option value="808">Roland TR-808 (Sub/Dub)</option>
+                  <option value="16bit">16-Bit Arcade (SNES)</option>
+                </select>
+              </div>
+              <div class="field-cell">
+                <label for="select-drum-style">PRESET / LEVADA</label>
+                <select id="select-drum-style" class="retro-select">
+                  <option value="follow" selected>Seguir Padrão Synth 1 (Auto)</option>
+                  <option value="house_4x4">House 4/4 (Untz-Tss)</option>
+                  <option value="acid_techno">Acid Techno 909</option>
+                  <option value="uk_2step">UK Garage / 2-Step</option>
+                  <option value="electro_808">Electro / Break 808</option>
+                  <option value="dub_onedrop">Dub Steppers (Eco)</option>
+                  <option value="brazil_sync">Baião / Bossa</option>
+                  <option value="minimal_hats">Minimal (Bumbo + Hat)</option>
+                  <option value="custom">Personalizado (Manual)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Seletor de Sample da Bateria (também pisca ao tocar!) -->
+            <div class="drum-samples-bar" role="tablist" aria-label="Selecionar sample da bateria">
+              <button type="button" class="drum-sample-btn is-selected" data-sample="kick">KICK</button>
+              <button type="button" class="drum-sample-btn" data-sample="snare">SNARE</button>
+              <button type="button" class="drum-sample-btn" data-sample="clap">CLAP</button>
+              <button type="button" class="drum-sample-btn" data-sample="ch">C-HAT</button>
+              <button type="button" class="drum-sample-btn" data-sample="oh">O-HAT</button>
+              <button type="button" class="drum-sample-btn" data-sample="rim">RIM</button>
+            </div>
+
+            <!-- Tamanho do Compasso + Grade de Passos da Bateria -->
+            <div class="step-grid-header">
+              <div class="compasso-size-bar">
+                <span>COMPASSO BATERIA:</span>
+                <div class="size-pills" role="group" aria-label="Tamanho do compasso da bateria">
+                  <button type="button" class="size-pill drum-size-btn" data-drum-steps="4">4</button>
+                  <button type="button" class="size-pill drum-size-btn" data-drum-steps="8">8</button>
+                  <button type="button" class="size-pill drum-size-btn active" data-drum-steps="16">16</button>
+                  <button type="button" class="size-pill drum-size-btn" data-drum-steps="32">32</button>
+                </div>
+              </div>
+              <span class="step-legend">Clique: ● | Dir.: ◆ Eco</span>
+            </div>
+            <div id="drum-step-grid" class="step-grid drum-step-grid" data-steps="16" aria-label="Compasso da bateria"></div>
+          </div>
+
+          <div class="sliders-duo">
+            <div class="control-group compact">
+              <div class="label-row">
+                <label for="input-speed">ANDAMENTO</label>
+                <span class="val-badge" id="val-speed">120 BPM (3.14 rad/s)</span>
+              </div>
+              <input
+                type="range"
+                id="input-speed"
+                min="0.40"
+                max="6.28"
+                step="0.02"
+                value="3.14"
+              />
+            </div>
+
+            <div class="control-group compact">
+              <div class="label-row">
+                <label for="input-duration" id="label-duration">FLOR</label>
+                <span class="val-badge" id="val-duration">1.9s</span>
+              </div>
+              <input
+                type="range"
+                id="input-duration"
+                min="0.8"
+                max="4.5"
+                step="0.1"
+                value="1.9"
+              />
+            </div>
+          </div>
+
+          <div class="button-matrix">
+            <button type="button" id="btn-audio" class="retro-btn is-on">CLIQUE P/ SOM</button>
+            <button type="button" id="btn-dither" class="retro-btn is-on">DITHER BAYER: ON</button>
+            <button type="button" id="btn-stealth" class="retro-btn is-on">BOLINHAS: VISÍVEIS</button>
+            <button type="button" id="btn-pause" class="retro-btn">PAUSAR RADAR</button>
+            <button type="button" id="btn-seed" class="retro-btn action-pink">+5 NOTAS (S1)</button>
+            <button type="button" id="btn-clear" class="retro-btn action-plum">ZERAR TUDO</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script defer src="sprites.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="radar.js"></script>
+</body>
+</html>
