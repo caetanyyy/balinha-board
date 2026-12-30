@@ -185,10 +185,32 @@
       this.bakedDrums = {};
       this.bakingKits = new Set();
 
-      // Cache multi-sample (C2, C3, C4, C5) p/ tocar os 21 timbres c/ CPU ~90% menor no Android!
+      // Cache multi-sample (C2, C3, C4, C5) c/ fila sequencial leve (1 buffer por vez, sem pico de CPU!)
       this.bakedSynths = new Map();
       this.bakingSynths = new Set();
       this._bakingEchoOut = null;
+      this._bakeQueue = [];
+      this._isBakingJobRunning = false;
+    }
+
+    _enqueueBakeJob(jobFn) {
+      this._bakeQueue.push(jobFn);
+      this._runNextBakeJob();
+    }
+
+    _runNextBakeJob() {
+      if (this._isBakingJobRunning || this._bakeQueue.length === 0) return;
+      this._isBakingJobRunning = true;
+      const job = this._bakeQueue.shift();
+      Promise.resolve()
+        .then(() => job())
+        .catch(() => {})
+        .finally(() => {
+          setTimeout(() => {
+            this._isBakingJobRunning = false;
+            this._runNextBakeJob();
+          }, this.isMobile ? 18 : 4);
+        });
     }
 
     init() {
@@ -196,13 +218,16 @@
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return false;
         try {
-          this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+          // No Android/mobile, 'balanced' evita buffer underruns (engasgos) em CPUs mais lentas!
+          this.ctx = new AudioCtx({
+            latencyHint: this.isMobile ? 'balanced' : 'interactive',
+          });
         } catch (_) {
           this.ctx = new AudioCtx();
         }
         const now = this.ctx.currentTime;
 
-        const bufLen = Math.floor(this.ctx.sampleRate * 0.6);
+        const bufLen = Math.floor(this.ctx.sampleRate * 0.5);
         this.noiseBuffer = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
         const data = this.noiseBuffer.getChannelData(0);
         for (let i = 0; i < bufLen; i++) {
@@ -210,15 +235,11 @@
         }
 
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.setValueAtTime(this.isMobile ? 0.68 : 0.76, now);
+        this.masterGain.gain.setValueAtTime(this.isMobile ? 0.62 : 0.76, now);
 
-        // No mobile, usa WaveShaper zero-latency no lugar do DynamicsCompressor (elimina lookahead extra e poupa DSP contínuo)
+        // No mobile, conecta masterGain direto na saída (zero custo de compressor/waveshaper contínuo!)
         if (this.isMobile) {
-          const softLimiter = this.ctx.createWaveShaper();
-          softLimiter.curve = this.warmDriveCurve;
-          softLimiter.oversample = 'none';
-          this.masterGain.connect(softLimiter);
-          softLimiter.connect(this.ctx.destination);
+          this.masterGain.connect(this.ctx.destination);
         } else {
           this.compressor = this.ctx.createDynamicsCompressor();
           this.compressor.threshold.setValueAtTime(-13, now);
@@ -518,19 +539,20 @@
       if (!OfflineCtx) return;
 
       this.bakingKits.add(kit);
-      const sr = this.ctx.sampleRate || 44100;
-      const durations = { kick: 0.54, snare: 0.24, clap: 0.25, rim: 0.07, ch: 0.08, oh: 0.30 };
+      const sr = this.isMobile ? 24000 : this.ctx.sampleRate || 44100;
+      const durations = { kick: 0.50, snare: 0.22, clap: 0.23, rim: 0.06, ch: 0.07, oh: 0.28 };
       const echoAmounts = { kick: 0, snare: 0.45, clap: 0.65, rim: 0.85, ch: 0.05, oh: 0.20 };
       const kitStore = {};
+      this.bakedDrums[kit] = kitStore; // disponibiliza cada peça assim que ela terminar individualmente!
 
       const pieces = Object.keys(durations);
       let remaining = pieces.length;
 
       pieces.forEach((piece) => {
-        try {
+        this._enqueueBakeJob(() => {
           const len = Math.ceil(sr * durations[piece]);
           const offCtx = new OfflineCtx(1, len, sr);
-          const nLen = Math.min(len, Math.floor(sr * 0.35));
+          const nLen = Math.min(len, Math.floor(sr * 0.3));
           const localNoise = offCtx.createBuffer(1, nLen, sr);
           const nData = localNoise.getChannelData(0);
           const srcData = this.noiseBuffer ? this.noiseBuffer.getChannelData(0) : null;
@@ -539,25 +561,17 @@
           }
 
           this._renderDrumPieceOnContext(offCtx, localNoise, kit, piece, 1.0);
-          offCtx
-            .startRendering()
-            .then((renderedBuffer) => {
-              kitStore[piece] = {
-                buffer: renderedBuffer,
-                echoAmt: echoAmounts[piece],
-              };
-              remaining--;
-              if (remaining <= 0) {
-                this.bakedDrums[kit] = kitStore;
-                this.bakingKits.delete(kit);
-              }
-            })
-            .catch(() => {
+          return offCtx.startRendering().then((renderedBuffer) => {
+            kitStore[piece] = {
+              buffer: renderedBuffer,
+              echoAmt: echoAmounts[piece],
+            };
+            remaining--;
+            if (remaining <= 0) {
               this.bakingKits.delete(kit);
-            });
-        } catch (_) {
-          this.bakingKits.delete(kit);
-        }
+            }
+          });
+        });
       });
     }
 
@@ -907,20 +921,22 @@
       if (!OfflineCtx) return;
 
       this.bakingSynths.add(key);
-      const sr = this.ctx.sampleRate || 44100;
+      // 24 kHz no mobile = metade do custo de renderização/memória e estética 16-bit autêntica!
+      const sr = this.isMobile ? 24000 : this.ctx.sampleRate || 44100;
       const dur = this._getTimbreBakeDuration(timbre);
       const len = Math.ceil(sr * dur);
 
-      // 4 oitavas de referência (C2, C3, C4, C5) -> máximo ±6 semitons de pitch shift!
-      const refFreqs = [65.406, 130.813, 261.626, 523.251];
-      const samples = new Array(refFreqs.length);
+      const refFreqs = this.isMobile
+        ? [82.407, 220.0, 523.251] // 3 referências bem espaçadas no mobile (E2, A3, C5) = 25% menos jobs!
+        : [65.406, 130.813, 261.626, 523.251];
+      const samples = [];
       let remaining = refFreqs.length;
       let capturedEchoMult = 0.75;
 
-      refFreqs.forEach((rf, idx) => {
-        try {
+      refFreqs.forEach((rf) => {
+        this._enqueueBakeJob(() => {
           const offCtx = new OfflineCtx(1, len, sr);
-          const nLen = Math.min(len, Math.floor(sr * 0.12));
+          const nLen = Math.min(len, Math.floor(sr * 0.1));
           const localNoise = offCtx.createBuffer(1, nLen, sr);
           const nData = localNoise.getChannelData(0);
           const srcData = this.noiseBuffer ? this.noiseBuffer.getChannelData(0) : null;
@@ -928,7 +944,6 @@
             nData[i] = srcData ? srcData[i % srcData.length] : Math.random() * 2 - 1;
           }
 
-          // Captura síncrona do grafo completo do timbre em t = 0 no OfflineAudioContext
           const realCtx = this.ctx;
           const realNoise = this.noiseBuffer;
           const realMaster = this.masterGain;
@@ -947,31 +962,23 @@
             this._bakingEchoOut = null;
           }
 
-          offCtx
-            .startRendering()
-            .then((renderedBuf) => {
-              samples[idx] = { freq: rf, buffer: renderedBuf };
-              remaining--;
-              if (remaining <= 0) {
-                // Mantém cache LRU enxuto (máx 10 bancos = ~4 MB)
-                if (this.bakedSynths.size >= 10) {
-                  const oldestKey = this.bakedSynths.keys().next().value;
-                  if (oldestKey) this.bakedSynths.delete(oldestKey);
-                }
-                this.bakedSynths.set(key, {
-                  samples,
-                  dur,
-                  echoMult: capturedEchoMult,
-                });
-                this.bakingSynths.delete(key);
+          return offCtx.startRendering().then((renderedBuf) => {
+            samples.push({ freq: rf, buffer: renderedBuf });
+            remaining--;
+            if (remaining <= 0) {
+              if (this.bakedSynths.size >= 8) {
+                const oldestKey = this.bakedSynths.keys().next().value;
+                if (oldestKey) this.bakedSynths.delete(oldestKey);
               }
-            })
-            .catch(() => {
+              this.bakedSynths.set(key, {
+                samples,
+                dur,
+                echoMult: capturedEchoMult,
+              });
               this.bakingSynths.delete(key);
-            });
-        } catch (_) {
-          this.bakingSynths.delete(key);
-        }
+            }
+          });
+        });
       });
     }
 
@@ -1218,13 +1225,36 @@
       const bankKey = `${timbre}_${qCut.toFixed(2)}`;
       const bank = this.bakedSynths.get(bankKey);
 
-      if (bank && bank.samples && bank.samples.length === 4) {
-        const voicesToPlay = isChord ? triad : [freq];
+      if (bank && bank.samples && bank.samples.length > 0) {
+        if (!isChord) {
+          // Nota única: apenas 1 BufferSource conectado direto (mínimo absoluto de nós!)
+          const ref = this._pickNearestBakedSample(bank.samples, freq);
+          const rate = Math.max(0.25, Math.min(4.0, freq / ref.freq));
+          const src = this.ctx.createBufferSource();
+          src.buffer = ref.buffer;
+          src.playbackRate.setValueAtTime(rate, baseNow);
+          src.onended = () => {
+            try {
+              src.disconnect();
+            } catch (_) {}
+          };
+          this._routeSynthVoice(
+            src,
+            volume,
+            echoSend,
+            bank.echoMult,
+            bank.dur / rate,
+            baseNow
+          );
+          src.start(baseNow);
+          return;
+        }
+
         const chordBus = this.ctx.createGain();
-        chordBus.gain.setValueAtTime(isChord ? 0.58 : 1.0, baseNow);
+        chordBus.gain.setValueAtTime(0.58, baseNow);
         let maxTail = bank.dur;
 
-        voicesToPlay.forEach((vf, vIdx) => {
+        triad.forEach((vf, vIdx) => {
           const clampedF = Math.max(28, Math.min(4200, vf));
           const ref = this._pickNearestBakedSample(bank.samples, clampedF);
           const rate = Math.max(0.25, Math.min(4.0, clampedF / ref.freq));
@@ -1237,8 +1267,7 @@
               src.disconnect();
             } catch (_) {}
           };
-          const startAt = baseNow + vIdx * 0.004;
-          src.start(startAt);
+          src.start(baseNow + vIdx * 0.004);
           const voiceTail = bank.dur / rate;
           if (voiceTail > maxTail) maxTail = voiceTail;
         });

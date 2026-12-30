@@ -46,8 +46,9 @@
 
   const ANGLE_QUANT_SIZE = 4096;
   const ANGLE_QUANT_MASK = 4095;
-  const AUDIO_LOOKAHEAD_SEC = 0.095; // Agenda áudio ~95ms adiantado no clock de hardware!
-  const AUDIO_SCHEDULER_MS = 25;     // Timer independente de VSync p/ áudio nunca atrasar
+  const AUDIO_LOOKAHEAD_SEC = 0.11;        // Olha 110ms à frente dentro do próprio rAF (sem setInterval concorrente!)
+  const AUDIO_SAFETY_FLOOR_SEC = 0.008;    // Margem mínima de 8ms à frente do ponteiro da thread de áudio
+  const MIN_RENDER_INTERVAL_MS = 1000 / 60 - 1.5; // VSync liso em 60Hz (só limita telas de 120Hz)
 
   const DRUM_SAMPLES = ['kick', 'snare', 'clap', 'ch', 'oh', 'rim'];
 
@@ -469,13 +470,6 @@
       this.hudCache = {};
       this.isViewportVisible = true;
       this.lastRenderTimestamp = 0;
-      this.isMobile = Boolean(
-        (window.matchMedia &&
-          window.matchMedia('(max-width: 920px), (pointer: coarse)').matches) ||
-          /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
-      );
-      // No mobile, renderiza a ~36fps estáveis p/ deixar CPU livre ao áudio; no desktop ~60fps
-      this.minRenderIntervalMs = this.isMobile ? 1000 / 36 - 0.8 : 1000 / 60 - 0.8;
       this.noteTagCache = new Map();
 
       this.stats = {
@@ -496,13 +490,7 @@
         this.seedSynthInitialState(i);
       }
 
-      this.lastSimMs = performance.now();
-      this.schedulerIntervalId = setInterval(() => {
-        if (!document.hidden && !this.config.paused) {
-          this.stepSimulation();
-        }
-      }, AUDIO_SCHEDULER_MS);
-
+      this.lastTimestamp = performance.now();
       requestAnimationFrame((ts) => this.loop(ts));
     }
 
@@ -1890,23 +1878,6 @@
       }
     }
 
-    /**
-     * Avança a simulação pelo relógio real (performance.now) + agenda áudio ~95ms adiantado
-     * diretamente no AudioContext.currentTime! Assim, mesmo se a tela atrasar frames no Android,
-     * as notas e batidas saem 100% cravadas no tempo sem engasgos!
-     */
-    stepSimulation() {
-      const nowMs = performance.now();
-      const rawDt = (nowMs - this.lastSimMs) / 1000;
-      if (rawDt <= 0.0004) return 0;
-      this.lastSimMs = nowMs;
-      const dt = Math.min(0.1, Math.max(0, rawDt));
-
-      this.update(dt);
-      this.scheduleUpcomingAudio();
-      return dt;
-    }
-
     scheduleUpcomingAudio() {
       if (this.config.paused || !this.audio.enabled || !this.audio.isReady()) return;
 
@@ -1917,7 +1888,7 @@
       const sNow = this.totalRadiansSwept;
       const sMax = sNow + omega * AUDIO_LOOKAHEAD_SEC;
 
-      // 1. Pré-agenda batidas da Drum Machine nos próximos ~95ms
+      // 1. Pré-agenda batidas da Drum Machine nos próximos ~110ms c/ margem segura de 8ms
       if (this.audio.drumEnabled) {
         const drumStepRad = (this.drumLoopFactor * TWO_PI) / this.drumSteps;
         const curG = Math.floor(sNow / drumStepRad);
@@ -1928,13 +1899,13 @@
         const gEnd = Math.floor(sMax / drumStepRad);
         for (let g = gStart; g <= gEnd; g++) {
           const hitSwept = g * drumStepRad;
-          const delaySec = Math.max(0, (hitSwept - sNow) / omega);
+          const delaySec = Math.max(AUDIO_SAFETY_FLOOR_SEC, (hitSwept - sNow) / omega);
           this.scheduleDrumStepAudio(g % this.drumSteps, audioNow + delaySec);
           this.lastScheduledDrumGlobalStep = g;
         }
       }
 
-      // 2. Pré-agenda notas/acordes dos alvos dos Synths nos próximos ~95ms
+      // 2. Pré-agenda notas/acordes dos alvos dos Synths nos próximos ~110ms
       for (let i = 0; i < this.targets.length; i++) {
         const t = this.targets[i];
         if (t.audioScheduled) continue;
@@ -1942,7 +1913,10 @@
         if (t.targetSwept <= sMax) {
           const synth = this.synths[t.synthIdx];
           if (synth && synth.enabled) {
-            const delaySec = Math.max(0, (t.targetSwept - sNow) / omega);
+            const delaySec = Math.max(
+              AUDIO_SAFETY_FLOOR_SEC,
+              (t.targetSwept - sNow) / omega
+            );
             const chordFreqs = this.buildDiatonicChord(t);
             this.audio.playNoteBloom(
               t.freq,
@@ -3004,7 +2978,6 @@
           this.warmActiveSynths();
           this.syncSpeedLabel();
           setTimeout(() => {
-            this.warmActiveSynths();
             this.syncAudioButtonState();
           }, 60);
         }
@@ -3615,12 +3588,17 @@
     }
 
     loop(timestamp) {
-      const dt = this.stepSimulation();
+      const rawDt = (timestamp - this.lastTimestamp) / 1000;
+      this.lastTimestamp = timestamp;
+      const dt = Math.min(0.1, Math.max(0, rawDt));
+
+      this.update(dt);
+      this.scheduleUpcomingAudio();
 
       const shouldRender =
         !document.hidden &&
         this.isViewportVisible &&
-        timestamp - this.lastRenderTimestamp >= this.minRenderIntervalMs;
+        timestamp - this.lastRenderTimestamp >= MIN_RENDER_INTERVAL_MS;
 
       if (shouldRender) {
         this.lastRenderTimestamp = timestamp;
@@ -3633,7 +3611,7 @@
         this.renderSweepBeamAndHub();
       }
 
-      if (!document.hidden && dt > 0) {
+      if (!document.hidden) {
         this.updateHUD(dt);
       }
 
