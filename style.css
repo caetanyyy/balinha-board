@@ -48,11 +48,18 @@ body {
   user-select: none;
 }
 
-.crt-scanlines {
-  position: fixed;
+/* Scanlines CRT aplicadas apenas sobre os visores Canvas (zero custo na tela toda!) */
+.garden-canvas-wrap,
+.canvas-wrapper {
+  position: relative;
+}
+
+.garden-canvas-wrap::after,
+.canvas-wrapper::after {
+  content: '';
+  position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 50;
   background: repeating-linear-gradient(
     to bottom,
     rgba(18, 4, 15, 0) 0px,
@@ -1097,6 +1104,22 @@ body {
   font-size: 1rem;
 }
 
+.speed-single-row {
+  margin-bottom: 6px;
+}
+
+.speed-badges-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.val-badge.muted-badge {
+  border-color: #591b44;
+  color: var(--mint-bloom);
+  font-size: 0.92rem;
+}
+
 .rate-input-row {
   display: flex;
   align-items: center;
@@ -1260,6 +1283,30 @@ input[type='range']::-moz-range-thumb {
 }
 
 @media (max-width: 920px) {
+  body {
+    background-image: none;
+    padding: 6px;
+  }
+
+  .console-shell {
+    box-shadow:
+      inset 2px 2px 0 var(--border-light),
+      inset -2px -2px 0 var(--border-dark),
+      0 6px 16px rgba(0, 0, 0, 0.65);
+    padding: 9px 10px 12px;
+  }
+
+  .console-header h1 {
+    text-shadow: 2px 2px 0 #590f3f;
+  }
+
+  .garden-frame,
+  .bezel-frame {
+    box-shadow:
+      inset 2px 2px 0 var(--border-dark),
+      inset -2px -2px 0 #66174b;
+  }
+
   .console-body {
     grid-template-columns: 1fr;
   }

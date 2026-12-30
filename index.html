@@ -25,8 +25,6 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="crt-scanlines" aria-hidden="true"></div>
-
   <main class="console-shell">
     <header class="console-header">
       <div class="header-badge">3X MULTI-SYNTH // 909 // 16-BIT</div>
@@ -52,14 +50,8 @@
           <div class="garden-topbar">
             <span class="garden-title" id="habitat-title">JARDIM DAS DESCOBERTAS</span>
             <div class="garden-meta">
-              <span class="garden-counter" id="garden-count">0 / 20</span>
-              <label for="select-garden-limit" class="sr-label">MÁX:</label>
-              <select id="select-garden-limit" class="garden-limit-select" title="Limite máximo no visor superior">
-                <option value="10">10 flores</option>
-                <option value="20" selected>20 flores</option>
-                <option value="30">30 flores</option>
-                <option value="42">42 flores</option>
-              </select>
+              <span class="sr-label">MÁX FIXO:</span>
+              <span class="garden-counter" id="garden-count">0 / 10</span>
             </div>
           </div>
           <div class="garden-canvas-wrap">
@@ -434,11 +426,14 @@
             <div id="drum-step-grid" class="step-grid drum-step-grid" data-steps="16" aria-label="Compasso da bateria"></div>
           </div>
 
-          <div class="sliders-duo">
+          <div class="speed-single-row">
             <div class="control-group compact">
               <div class="label-row">
                 <label for="input-speed">ANDAMENTO</label>
-                <span class="val-badge" id="val-speed">120 BPM (3.14 rad/s)</span>
+                <div class="speed-badges-group">
+                  <span class="val-badge muted-badge">SPRITE: 1.0s FIXO</span>
+                  <span class="val-badge" id="val-speed">120 BPM (3.14 rad/s)</span>
+                </div>
               </div>
               <input
                 type="range"
@@ -447,21 +442,6 @@
                 max="6.28"
                 step="0.02"
                 value="3.14"
-              />
-            </div>
-
-            <div class="control-group compact">
-              <div class="label-row">
-                <label for="input-duration" id="label-duration">FLOR</label>
-                <span class="val-badge" id="val-duration">1.9s</span>
-              </div>
-              <input
-                type="range"
-                id="input-duration"
-                min="0.8"
-                max="4.5"
-                step="0.1"
-                value="1.9"
               />
             </div>
           </div>

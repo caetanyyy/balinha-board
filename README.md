@@ -19,7 +19,7 @@
 - **2 Temas Visuais Interativos:**
   - 🌸 **Flores (Jardim das Descobertas):** alvos viram flores pixeladas coloridas que brotam e crescem no jardim acima do radar.
   - 🦈 **Tubarões (Aquário dos Tubarõezinhos):** alvos viram tubarõezinhos em pixel-art que nadam entre algas e bolhas no aquário superior.
-  - **Limite FIFO configurável (`10`, `20`, `30` ou `42`):** ao atingir a lotação máxima, os mais antigos abrem espaço suavemente para os novos.
+  - **Limite FIFO Otimizado:** máximo fixo de `10` flores/tubarões no Jardim/Aquário e `12` sprites simultâneas no radar (com duração fixa de `1.0s`), onde os mais antigos abrem espaço suavemente para os novos.
 - **Renderização Retrô Autêntica:** matriz de dithering **Bayer 4×4** em tempo real, scanlines CRT sutis, modo de alvos furtivos e plantio direto de notas clicando no radar.
 
 ### 🎹 3 Synths Simultâneos (21 Timbres Web Audio)

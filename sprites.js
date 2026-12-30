@@ -341,6 +341,89 @@
     }
   }
 
+  // ==========================================================================
+  // CACHE OFFSCREEN DE SPRITES (1 drawImage em vez de ~110 fillRect por frame!)
+  // ==========================================================================
+  let nextUid = 1;
+  const objUidMap = new WeakMap();
+  function getObjUid(obj) {
+    let id = objUidMap.get(obj);
+    if (!id) {
+      id = nextUid++;
+      objUidMap.set(obj, id);
+    }
+    return id;
+  }
+
+  const spriteCanvasCache = new Map();
+  const sharkPoseCache = new Map();
+
+  function getCachedSpriteCanvas(matrix, palette, flipX, scale) {
+    const key = `${getObjUid(matrix)}_${getObjUid(palette)}_${flipX ? 1 : 0}_${scale}`;
+    let cached = spriteCanvasCache.get(key);
+    if (cached) return cached;
+
+    const rows = matrix.length;
+    const cols = matrix[0].length;
+    cached = document.createElement('canvas');
+    cached.width = cols * scale;
+    cached.height = rows * scale;
+    const cCtx = cached.getContext('2d');
+    cCtx.imageSmoothingEnabled = false;
+
+    for (let r = 0; r < rows; r++) {
+      const rowStr = matrix[r];
+      for (let c = 0; c < cols; c++) {
+        const ch = rowStr[c];
+        if (ch === '.') continue;
+        const color = mapTokenToColor(ch, palette);
+        if (!color) continue;
+        const drawCol = flipX ? cols - 1 - c : c;
+        cCtx.fillStyle = color;
+        cCtx.fillRect(drawCol * scale, r * scale, scale, scale);
+      }
+    }
+
+    spriteCanvasCache.set(key, cached);
+    return cached;
+  }
+
+  function getCachedSharkCanvas(template, palette, facingRight, wagFrame) {
+    const key = `${getObjUid(template)}_${getObjUid(palette)}_${facingRight ? 1 : 0}_${wagFrame}`;
+    let cached = sharkPoseCache.get(key);
+    if (cached) return cached;
+
+    const rows = template.length;
+    const cols = template[0].length;
+    // 1px de margem vertical em cima e embaixo para acomodar o balanço da cauda (-1..+1)
+    cached = document.createElement('canvas');
+    cached.width = cols;
+    cached.height = rows + 2;
+    const cCtx = cached.getContext('2d');
+    cCtx.imageSmoothingEnabled = false;
+
+    for (let r = 0; r < rows; r++) {
+      const rowStr = template[r];
+      for (let c = 0; c < cols; c++) {
+        const ch = rowStr[c];
+        if (ch === '.') continue;
+        const color = mapTokenToColor(ch, palette);
+        if (!color) continue;
+
+        const drawCol = facingRight ? c : cols - 1 - c;
+        let wagOffsetY = 0;
+        if (c < 5 && wagFrame !== 0) {
+          wagOffsetY = c < 3 ? wagFrame : (c === 3 ? wagFrame : 0);
+        }
+        cCtx.fillStyle = color;
+        cCtx.fillRect(drawCol, r + 1 + wagOffsetY, 1, 1);
+      }
+    }
+
+    sharkPoseCache.set(key, cached);
+    return cached;
+  }
+
   NS.drawPixelSprite = function (
     ctx,
     matrix,
@@ -356,6 +439,13 @@
     const cols = matrix[0].length;
     const startX = Math.round(cx - (cols * scale) / 2);
     const startY = Math.round(cy - (rows * scale) / 2);
+
+    if (visibility >= 0.99) {
+      const cached = getCachedSpriteCanvas(matrix, palette, flipX, scale);
+      ctx.drawImage(cached, startX, startY);
+      return;
+    }
+
     const threshold = visibility * 16;
 
     for (let r = 0; r < rows; r++) {
@@ -365,11 +455,8 @@
         if (ch === '.') continue;
 
         const drawCol = flipX ? cols - 1 - c : c;
-
-        if (visibility < 1) {
-          const bayerVal = NS.BAYER_4X4[r & 3][drawCol & 3];
-          if (bayerVal >= threshold) continue;
-        }
+        const bayerVal = NS.BAYER_4X4[r & 3][drawCol & 3];
+        if (bayerVal >= threshold) continue;
 
         const color = mapTokenToColor(ch, palette);
         if (!color) continue;
@@ -497,6 +584,15 @@
     const bobY = Math.round(Math.sin(timeSec * 2.8 + wagPhase) * 1.2);
     const startX = Math.round(x - cols / 2);
     const startY = Math.round(y + bobY - rows / 2);
+
+    if (visibility >= 0.99) {
+      const wagSin = Math.sin(timeSec * wagSpeed + wagPhase);
+      const wagFrame = wagSin > 0.38 ? 1 : wagSin < -0.38 ? -1 : 0;
+      const cached = getCachedSharkCanvas(template, palette, facingRight, wagFrame);
+      ctx.drawImage(cached, startX, startY - 1);
+      return;
+    }
+
     const threshold = visibility * 16;
 
     for (let r = 0; r < rows; r++) {

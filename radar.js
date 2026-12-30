@@ -36,6 +36,18 @@
   const MIN_NOTE_RADIUS = 18;
   const MAX_NOTE_RADIUS = 108;
 
+  // Limites fixos e constantes de otimização mobile
+  const MAX_HABITAT_ITEMS = 10;      // Limite fixo de 10 flores/tubarões no Jardim/Aquário
+  const MAX_RADAR_SPRITES = 12;      // Limite máximo de sprites simultâneas renderizadas no radar
+  const MAX_RADAR_TARGETS = 48;      // Limite máximo de bolinhas pendentes no radar
+  const MAX_RADAR_PARTICLES = 32;    // Limite máximo de partículas no radar
+  const MAX_HABITAT_PARTICLES = 18;  // Limite máximo de partículas/bolhas no habitat
+  const FIXED_SPRITE_DURATION = 1.0; // Duração fixa de 1.0s para sprites no radar
+
+  const ANGLE_QUANT_SIZE = 4096;
+  const ANGLE_QUANT_MASK = 4095;
+  const MIN_RENDER_INTERVAL_MS = 1000 / 60 - 0.8; // Trava renderização em ~60fps (poupa telas 120Hz)
+
   const DRUM_SAMPLES = ['kick', 'snare', 'clap', 'ch', 'oh', 'rim'];
 
   const SYNTH_VISUALS = [
@@ -290,9 +302,9 @@
         trailArcRad: 1.15,
         ditherEnabled: true,
         stealthTargets: false,
-        flowerDuration: 1.9,
+        flowerDuration: FIXED_SPRITE_DURATION,
         paused: false,
-        maxHabitatItems: 20,
+        maxHabitatItems: MAX_HABITAT_ITEMS,
         // Escala Musical Global
         rootSemitone: 0,
         scaleKey: 'minor_pentatonic',
@@ -410,6 +422,12 @@
 
       this.kickPulse = 0;
       this.drumLedTimers = { kick: 0, snare: 0, clap: 0, ch: 0, oh: 0, rim: 0 };
+      this.drumLedLitState = { kick: false, snare: false, clap: false, ch: false, oh: false, rim: false };
+
+      this.hudTimer = 0.2;
+      this.hudCache = {};
+      this.isViewportVisible = true;
+      this.lastRenderTimestamp = 0;
 
       this.stats = {
         spawned: 0,
@@ -562,12 +580,19 @@
       };
 
       this.gardenPlants.push(newPlant);
+      // Ordena apenas no momento da inserção (evita clonar e ordenar array 60x/s no render!)
+      this.gardenPlants.sort(
+        (a, b) => a.groundY - b.groundY || b.stemHeight - a.stemHeight
+      );
       this.spawnGardenBurst(newPlant.x, newPlant.groundY - 2, palette, 3);
     }
 
     spawnGardenBurst(x, y, palette, count) {
       const colors = [palette.P2, palette.P3, palette.C2, palette.L2, '#ffffff'];
       for (let i = 0; i < count; i++) {
+        if (this.gardenParticles.length >= MAX_HABITAT_PARTICLES) {
+          this.gardenParticles.shift();
+        }
         const ang = -Math.PI * Math.random();
         const spd = 5 + Math.random() * 12;
         this.gardenParticles.push({
@@ -694,6 +719,9 @@
 
     spawnAquariumBubbles(x, y, count = 2) {
       for (let i = 0; i < count; i++) {
+        if (this.aquariumBubbles.length >= MAX_HABITAT_PARTICLES) {
+          this.aquariumBubbles.shift();
+        }
         this.aquariumBubbles.push({
           x: x + (Math.random() - 0.5) * 5,
           y: y + (Math.random() - 0.5) * 3,
@@ -724,7 +752,8 @@
     }
 
     updateHabitat(dt) {
-      const remPlants = [];
+      // Compactação in-place (zero alocação de arrays p/ Garbage Collector!)
+      let wPlants = 0;
       for (let i = 0; i < this.gardenPlants.length; i++) {
         const p = this.gardenPlants[i];
         p.age += dt;
@@ -732,11 +761,11 @@
           p.fadeAge += dt;
           if (p.fadeAge >= p.fadeDuration) continue;
         }
-        remPlants.push(p);
+        this.gardenPlants[wPlants++] = p;
       }
-      this.gardenPlants = remPlants;
+      this.gardenPlants.length = wPlants;
 
-      const remGardenParts = [];
+      let wGParts = 0;
       for (let i = 0; i < this.gardenParticles.length; i++) {
         const pt = this.gardenParticles[i];
         pt.life += dt;
@@ -744,12 +773,12 @@
           pt.x += pt.vx * dt;
           pt.y += pt.vy * dt;
           pt.vy -= 4 * dt;
-          remGardenParts.push(pt);
+          this.gardenParticles[wGParts++] = pt;
         }
       }
-      this.gardenParticles = remGardenParts;
+      this.gardenParticles.length = wGParts;
 
-      const remSharks = [];
+      let wSharks = 0;
       for (let i = 0; i < this.aquariumSharks.length; i++) {
         const sh = this.aquariumSharks[i];
         sh.age += dt;
@@ -769,26 +798,26 @@
         }
 
         sh.bubbleTimer -= dt;
-        if (sh.bubbleTimer <= 0 && this.aquariumBubbles.length < 45) {
-          sh.bubbleTimer = 1.4 + Math.random() * 2.4;
+        if (sh.bubbleTimer <= 0 && this.aquariumBubbles.length < MAX_HABITAT_PARTICLES) {
+          sh.bubbleTimer = 1.6 + Math.random() * 2.4;
           const mouthX = sh.x + (sh.facingRight ? 6 : -6);
           this.spawnAquariumBubbles(mouthX, sh.y - 1, 1);
         }
 
-        remSharks.push(sh);
+        this.aquariumSharks[wSharks++] = sh;
       }
-      this.aquariumSharks = remSharks;
+      this.aquariumSharks.length = wSharks;
 
-      const remBubbles = [];
+      let wBubbles = 0;
       for (let i = 0; i < this.aquariumBubbles.length; i++) {
         const b = this.aquariumBubbles[i];
         b.y += b.vy * dt;
         b.x += Math.sin(this.elapsedTime * 5 + b.phase) * 4 * dt;
         if (b.y > 4.5) {
-          remBubbles.push(b);
+          this.aquariumBubbles[wBubbles++] = b;
         }
       }
-      this.aquariumBubbles = remBubbles;
+      this.aquariumBubbles.length = wBubbles;
     }
 
     renderHabitat() {
@@ -846,11 +875,8 @@
         }
       }
 
-      const sorted = [...this.gardenPlants].sort(
-        (a, b) => a.groundY - b.groundY || b.stemHeight - a.stemHeight
-      );
-      for (let i = 0; i < sorted.length; i++) {
-        drawGardenPlant(gCtx, sorted[i], this.elapsedTime);
+      for (let i = 0; i < this.gardenPlants.length; i++) {
+        drawGardenPlant(gCtx, this.gardenPlants[i], this.elapsedTime);
       }
 
       for (let i = 0; i < this.gardenParticles.length; i++) {
@@ -976,14 +1002,34 @@
       const totalPixels = CANVAS_SIZE * CANVAS_SIZE;
       this.pixelDist = new Float32Array(totalPixels);
       this.pixelAngle = new Float32Array(totalPixels);
+      this.pixelAngleQuant = new Uint16Array(totalPixels);
+      this.pixelBayer = new Uint8Array(totalPixels);
       this.basePixelType = new Uint8Array(totalPixels);
       this.pixelType = new Uint8Array(totalPixels);
 
       this.imageData = this.ctx.createImageData(CANVAS_SIZE, CANVAS_SIZE);
       this.frameBuffer = new Uint32Array(this.imageData.data.buffer);
 
+      // Tabela pré-computada em ponto fixo (x16) para o decaimento do rastro do radar!
+      this.trailScaled16LUT = new Uint8Array(ANGLE_QUANT_SIZE);
+      const numLevels = PHOSPHOR_SHADES.length - 1;
+      const trailArc = this.config.trailArcRad;
+      for (let q = 0; q < ANGLE_QUANT_SIZE; q++) {
+        const diffRad = (q / ANGLE_QUANT_SIZE) * TWO_PI;
+        if (diffRad < trailArc) {
+          const norm = 1 - diffRad / trailArc;
+          const intensity = norm * norm;
+          this.trailScaled16LUT[q] = Math.round(intensity * numLevels * 16);
+        } else {
+          this.trailScaled16LUT[q] = 0;
+        }
+      }
+
+      const interiorList = [];
+
       for (let y = 0; y < CANVAS_SIZE; y++) {
         const dy = y - CENTER + 0.5;
+        const bayerRow = BAYER_4X4[y & 3];
         for (let x = 0; x < CANVAS_SIZE; x++) {
           const dx = x - CENTER + 0.5;
           const idx = y * CANVAS_SIZE + x;
@@ -993,20 +1039,32 @@
 
           this.pixelDist[idx] = dist;
           this.pixelAngle[idx] = angle;
+          this.pixelAngleQuant[idx] =
+            Math.floor((angle / TWO_PI) * ANGLE_QUANT_SIZE) & ANGLE_QUANT_MASK;
+          this.pixelBayer[idx] = bayerRow[x & 3];
 
           if (dist > RADAR_RADIUS + 5) {
             this.basePixelType[idx] = 0;
+            this.frameBuffer[idx] = COLOR_OUTSIDE;
             continue;
           }
 
           if (dist > RADAR_RADIUS) {
+            let pType;
             if (dist <= RADAR_RADIUS + 1.4) {
-              this.basePixelType[idx] = 6;
+              pType = 6;
             } else if (dist <= RADAR_RADIUS + 3.6) {
-              this.basePixelType[idx] = dx + dy < 0 ? 5 : 4;
+              pType = dx + dy < 0 ? 5 : 4;
             } else {
-              this.basePixelType[idx] = 4;
+              pType = 4;
             }
+            this.basePixelType[idx] = pType;
+            this.frameBuffer[idx] =
+              pType === 6
+                ? COLOR_BEZEL_LIGHT
+                : pType === 5
+                ? COLOR_BEZEL_MID
+                : COLOR_BEZEL_DARK;
             continue;
           }
 
@@ -1030,8 +1088,12 @@
           }
 
           this.basePixelType[idx] = type;
+          interiorList.push(idx);
         }
       }
+
+      // Apenas os pixels internos ao disco do radar (~42k em vez de 65.5k) são atualizados por frame!
+      this.interiorIndices = new Uint32Array(interiorList);
     }
 
     rebuildScaleOrbits(snapExisting = true) {
@@ -1166,56 +1228,61 @@
               { r: 87, isRoot: false },
             ];
 
-      const curSynth = this.getActiveSynth();
-      const showRhythmSpokes = curSynth.enabled && curSynth.spawnMode !== 'random';
-      const activeSpokeAngles = [];
-      if (showRhythmSpokes) {
-        for (let s = 0; s < curSynth.rhythmSteps; s++) {
-          const val = curSynth.rhythmPattern[s];
-          if (val > 0) {
-            activeSpokeAngles.push({
-              angle: this.stepToAngle(s, curSynth.rhythmSteps),
-              isChord: val >= 2,
-            });
+      // 1. Plota diretamente as circunferências das órbitas (~750x mais rápido que varrer 65k pixels!)
+      for (let k = 0; k < orbitRadii.length; k++) {
+        const { r, isRoot } = orbitRadii[k];
+        if (r <= 1) continue;
+        const steps = Math.max(64, Math.ceil(TWO_PI * r * 1.6));
+        const dTheta = TWO_PI / steps;
+        for (let s = 0; s < steps; s++) {
+          const theta = s * dTheta;
+          const x = Math.floor(CENTER + Math.cos(theta) * r);
+          const y = Math.floor(CENTER + Math.sin(theta) * r);
+          if (x < 0 || x >= CANVAS_SIZE || y < 0 || y >= CANVAS_SIZE) continue;
+          const idx = y * CANVAS_SIZE + x;
+          const bType = this.basePixelType[idx];
+          if (bType === 0 || bType >= 4) continue;
+
+          if (isRoot) {
+            if ((x + y) % 3 !== 0) this.pixelType[idx] = 3;
+          } else if (((x + y) & 1) === 0 && (x & 1) === 0) {
+            if (this.pixelType[idx] < 2) this.pixelType[idx] = 2;
           }
         }
       }
 
-      for (let y = 0; y < CANVAS_SIZE; y++) {
-        const rowOffset = y * CANVAS_SIZE;
-        for (let x = 0; x < CANVAS_SIZE; x++) {
-          const idx = rowOffset + x;
-          if (this.basePixelType[idx] === 0 || this.basePixelType[idx] >= 4) continue;
+      // 2. Plota diretamente os raios dos passos ativos do Synth selecionado
+      const curSynth = this.getActiveSynth();
+      const showRhythmSpokes = curSynth.enabled && curSynth.spawnMode !== 'random';
+      if (showRhythmSpokes) {
+        const minR = MIN_NOTE_RADIUS - 3;
+        const maxR = MAX_NOTE_RADIUS + 4;
+        for (let s = 0; s < curSynth.rhythmSteps; s++) {
+          const val = curSynth.rhythmPattern[s];
+          if (val <= 0) continue;
+          const ang = this.stepToAngle(s, curSynth.rhythmSteps);
+          const cosA = Math.cos(ang);
+          const sinA = Math.sin(ang);
+          const isChord = val >= 2;
 
-          const dist = this.pixelDist[idx];
+          for (let stepPx = minR; stepPx <= maxR; stepPx++) {
+            const targetType = isChord
+              ? stepPx % 3 === 0
+                ? 3
+                : 0
+              : stepPx % 4 === 0
+              ? 2
+              : 0;
+            if (targetType === 0) continue;
 
-          for (let k = 0; k < orbitRadii.length; k++) {
-            const orb = orbitRadii[k];
-            if (Math.abs(dist - orb.r) < 0.52) {
-              if (orb.isRoot) {
-                if ((x + y) % 3 !== 0) this.pixelType[idx] = 3;
-              } else if (((x + y) & 1) === 0 && (x & 1) === 0) {
-                this.pixelType[idx] = 2;
-              }
-              break;
-            }
-          }
-
-          if (showRhythmSpokes && dist >= MIN_NOTE_RADIUS - 3 && dist <= MAX_NOTE_RADIUS + 4) {
-            const ang = this.pixelAngle[idx];
-            const angTol = 0.52 / dist;
-            for (let s = 0; s < activeSpokeAngles.length; s++) {
-              let dAng = Math.abs(ang - activeSpokeAngles[s].angle);
-              if (dAng > Math.PI) dAng = TWO_PI - dAng;
-              if (dAng <= angTol) {
-                const stepPx = Math.floor(dist);
-                if (activeSpokeAngles[s].isChord) {
-                  if (stepPx % 3 === 0) this.pixelType[idx] = Math.max(this.pixelType[idx], 3);
-                } else if (stepPx % 4 === 0) {
-                  this.pixelType[idx] = Math.max(this.pixelType[idx], 2);
-                }
-                break;
-              }
+            const x = Math.floor(CENTER + cosA * stepPx);
+            const y = Math.floor(CENTER + sinA * stepPx);
+            if (x < 0 || x >= CANVAS_SIZE || y < 0 || y >= CANVAS_SIZE) continue;
+            const idx = y * CANVAS_SIZE + x;
+            const bType = this.basePixelType[idx];
+            if (bType === 0 || bType >= 4) continue;
+            if (targetType > this.pixelType[idx]) {
+              this.pixelType[idx] = targetType;
             }
           }
         }
@@ -1311,8 +1378,18 @@
       if (!synth || !synth.enabled) return;
 
       const level = synth.rhythmPattern[stepIndex] || 0;
-      if (level <= 0 || this.targets.length >= 220) return;
+      if (level <= 0) return;
       if (this.hasPendingStep(synthIdx, stepIndex)) return;
+
+      // Se o limite de alvos no radar estiver cheio, abre vaga removendo o alvo aleatório mais antigo
+      if (this.targets.length >= MAX_RADAR_TARGETS) {
+        const randIdx = this.targets.findIndex((t) => t.rhythmStep === null);
+        if (randIdx !== -1) {
+          this.targets.splice(randIdx, 1);
+        } else {
+          return;
+        }
+      }
 
       const angle = this.stepToAngle(stepIndex, synth.rhythmSteps);
       const isChord = level >= 2;
@@ -1428,7 +1505,11 @@
 
     spawnRandomTargetForSynth(synthIdx, customPos = null) {
       const synth = this.synths[synthIdx];
-      if (!synth || !synth.enabled || this.targets.length >= 220) return;
+      if (!synth || !synth.enabled) return;
+      if (!customPos && this.targets.length >= MAX_RADAR_TARGETS) return;
+      if (customPos && this.targets.length >= MAX_RADAR_TARGETS) {
+        this.targets.shift();
+      }
 
       if (customPos) {
         const dx = customPos.x - CENTER;
@@ -1473,6 +1554,11 @@
 
       const displayTag = isChord ? `${target.noteLabel}◆` : target.noteLabel;
 
+      // Limite fixo de sprites simultâneas renderizadas no radar (FIFO)
+      while (this.flowers.length >= MAX_RADAR_SPRITES) {
+        this.flowers.shift();
+      }
+
       this.flowers.push({
         kind: isShark ? 'shark' : 'flower',
         flipX,
@@ -1485,7 +1571,7 @@
         synthTag: SYNTH_VISUALS[target.synthIdx].tag,
         freq: target.freq,
         age: 0,
-        duration: this.config.flowerDuration,
+        duration: FIXED_SPRITE_DURATION,
         bobPhase: Math.random() * TWO_PI,
         burstSpawned: false,
       });
@@ -1496,7 +1582,7 @@
         this.plantFlowerInGarden(palette, template, isChord || target.isRoot);
       }
 
-      this.spawnPixelsBurst(target.x, target.y, palette, isChord ? 10 : 6, isShark);
+      this.spawnPixelsBurst(target.x, target.y, palette, isChord ? 6 : 4, isShark);
 
       const bearingDeg = Math.round((((target.angle * 180) / Math.PI) + 90) % 360);
       const sTag = SYNTH_VISUALS[target.synthIdx].tag;
@@ -1513,6 +1599,9 @@
         ? ['#8cf0ff', '#ffffff', palette.P2, palette.P3]
         : [palette.P2, palette.P3, palette.C2, '#ffffff', '#ff99dd'];
       for (let i = 0; i < count; i++) {
+        if (this.particles.length >= MAX_RADAR_PARTICLES) {
+          this.particles.shift();
+        }
         const ang = (TWO_PI * i) / count + (Math.random() - 0.5) * 0.6;
         const spd = 8 + Math.random() * 18;
         this.particles.push({
@@ -1554,9 +1643,10 @@
         }
       }
 
-      // 1. Detectar bolinhas cruzadas pela reta radial
-      const remainingTargets = [];
-      for (let i = 0; i < this.targets.length; i++) {
+      // 1. Detectar bolinhas cruzadas pela reta radial (compactação in-place)
+      const origTargetLen = this.targets.length;
+      let wTargets = 0;
+      for (let i = 0; i < origTargetLen; i++) {
         const t = this.targets[i];
         t.age += dt;
 
@@ -1564,10 +1654,14 @@
         if (relAngle <= dTheta || dTheta >= TWO_PI) {
           this.transformTargetIntoEntity(t);
         } else {
-          remainingTargets.push(t);
+          this.targets[wTargets++] = t;
         }
       }
-      this.targets = remainingTargets;
+      // Preserva eventuais alvos adicionados ao final durante o loop, se houver
+      for (let i = origTargetLen; i < this.targets.length; i++) {
+        this.targets[wTargets++] = this.targets[i];
+      }
+      this.targets.length = wTargets;
 
       // 2. Reposição Rítmica e/ou Aleatória dos 3 Synths
       const replPrev = (prevAngle + Math.PI) % TWO_PI;
@@ -1598,25 +1692,25 @@
         }
       }
 
-      // 3. Atualizar flores/tubarõezinhos no radar
-      const activeFlowers = [];
+      // 3. Atualizar flores/tubarõezinhos no radar (in-place, sem alocar array)
+      let wFlowers = 0;
       for (let i = 0; i < this.flowers.length; i++) {
         const f = this.flowers[i];
         f.age += dt;
 
         if (!f.burstSpawned && f.age >= f.duration * 0.68) {
           f.burstSpawned = true;
-          this.spawnPixelsBurst(f.x, f.y, f.palette, 5, f.kind === 'shark');
+          this.spawnPixelsBurst(f.x, f.y, f.palette, 3, f.kind === 'shark');
         }
 
         if (f.age < f.duration) {
-          activeFlowers.push(f);
+          this.flowers[wFlowers++] = f;
         }
       }
-      this.flowers = activeFlowers;
+      this.flowers.length = wFlowers;
 
-      // 4. Atualizar partículas
-      const activeParticles = [];
+      // 4. Atualizar partículas (in-place, sem alocar array)
+      let wParts = 0;
       for (let i = 0; i < this.particles.length; i++) {
         const p = this.particles[i];
         p.life += dt;
@@ -1624,69 +1718,45 @@
           p.x += p.vx * dt;
           p.y += p.vy * dt;
           p.vy -= 6 * dt;
-          activeParticles.push(p);
+          this.particles[wParts++] = p;
         }
       }
-      this.particles = activeParticles;
+      this.particles.length = wParts;
     }
 
     renderBackgroundAndSweep() {
       const buf = this.frameBuffer;
-      const sweep = this.sweepAngle;
-      const trailArc = this.config.trailArcRad;
+      const sweepQ =
+        Math.floor((this.sweepAngle / TWO_PI) * ANGLE_QUANT_SIZE) & ANGLE_QUANT_MASK;
       const useDither = this.config.ditherEnabled;
       const numLevels = PHOSPHOR_SHADES.length - 1;
+      const interior = this.interiorIndices;
+      const pTypes = this.pixelType;
+      const angQ = this.pixelAngleQuant;
+      const bayerArr = this.pixelBayer;
+      const trailLUT = this.trailScaled16LUT;
 
-      for (let y = 0; y < CANVAS_SIZE; y++) {
-        const bayerRow = BAYER_4X4[y & 3];
-        const rowOffset = y * CANVAS_SIZE;
+      for (let k = 0, len = interior.length; k < len; k++) {
+        const idx = interior[k];
+        const diffQ = (sweepQ - angQ[idx]) & ANGLE_QUANT_MASK;
+        const scaled16 = trailLUT[diffQ];
 
-        for (let x = 0; x < CANVAS_SIZE; x++) {
-          const idx = rowOffset + x;
-          const pType = this.pixelType[idx];
+        let shadeIdx = 0;
+        if (scaled16 > 0) {
+          shadeIdx = useDither ? (scaled16 + bayerArr[idx]) >> 4 : (scaled16 + 8) >> 4;
+          if (shadeIdx > numLevels) shadeIdx = numLevels;
+        }
 
-          if (pType === 0) {
-            buf[idx] = COLOR_OUTSIDE;
-            continue;
-          }
-          if (pType >= 4) {
-            buf[idx] =
-              pType === 6
-                ? COLOR_BEZEL_LIGHT
-                : pType === 5
-                ? COLOR_BEZEL_MID
-                : COLOR_BEZEL_DARK;
-            continue;
-          }
-
-          let diff = sweep - this.pixelAngle[idx];
-          if (diff < 0) diff += TWO_PI;
-
-          let shadeIdx = 0;
-          if (diff < trailArc) {
-            const norm = 1 - diff / trailArc;
-            const intensity = norm * norm;
-            const scaled = intensity * numLevels;
-
-            if (useDither) {
-              const baseIdx = Math.floor(scaled);
-              const frac = scaled - baseIdx;
-              const bayerThreshold = (bayerRow[x & 3] + 0.5) / 16;
-              shadeIdx = baseIdx + (frac > bayerThreshold ? 1 : 0);
-            } else {
-              shadeIdx = Math.round(scaled);
-            }
-            if (shadeIdx > numLevels) shadeIdx = numLevels;
-          }
-
-          if (pType === 3) {
-            buf[idx] = shadeIdx >= 4 ? COLOR_GRID_LIT : COLOR_GRID_BRIGHT;
-          } else if (pType === 2) {
-            buf[idx] =
-              shadeIdx >= 3 ? PHOSPHOR_SHADES[Math.min(numLevels, shadeIdx + 1)] : COLOR_GRID;
-          } else {
-            buf[idx] = PHOSPHOR_SHADES[shadeIdx];
-          }
+        const pType = pTypes[idx];
+        if (pType === 3) {
+          buf[idx] = shadeIdx >= 4 ? COLOR_GRID_LIT : COLOR_GRID_BRIGHT;
+        } else if (pType === 2) {
+          buf[idx] =
+            shadeIdx >= 3
+              ? PHOSPHOR_SHADES[shadeIdx < numLevels ? shadeIdx + 1 : numLevels]
+              : COLOR_GRID;
+        } else {
+          buf[idx] = PHOSPHOR_SHADES[shadeIdx];
         }
       }
 
@@ -1788,8 +1858,8 @@
         const progress = f.age / f.duration;
         const isShark = f.kind === 'shark';
 
-        if (f.age < 0.16) {
-          const pingT = f.age / 0.16;
+        if (f.age < 0.11) {
+          const pingT = f.age / 0.11;
           const ringRadius = Math.round(3 + pingT * 8);
           drawPixelCircle(ctx, f.x, f.y, ringRadius, isShark ? '#8cf0ff' : '#ffd6f0', 1);
 
@@ -1800,13 +1870,13 @@
           continue;
         }
 
-        if (f.age < 0.42) {
-          const ringT = (f.age - 0.16) / 0.26;
+        if (f.age < 0.28) {
+          const ringT = (f.age - 0.11) / 0.17;
           const r2 = Math.round(9 + ringT * 6);
           drawPixelCircle(ctx, f.x, f.y, r2, isShark ? '#2a6b99' : '#992673', 2);
         }
 
-        if (f.age < 0.34) {
+        if (f.age < 0.23) {
           const stageSprite = isShark ? FIN_SPRITE : BUD_SPRITE;
           drawPixelSprite(ctx, stageSprite, f.palette, f.x, f.y, 1, 1, f.flipX);
         } else {
@@ -1816,9 +1886,9 @@
             visibility = Math.max(0, 1 - (progress - fadeStart) / (1 - fadeStart));
           }
 
-          const bobY = Math.round(Math.sin(f.age * 5.5 + f.bobPhase) * 0.9);
+          const bobY = Math.round(Math.sin(f.age * 6.5 + f.bobPhase) * 0.9);
           const swimX = isShark
-            ? Math.round((f.flipX ? -1 : 1) * (f.age - 0.34) * 3.2)
+            ? Math.round((f.flipX ? -1 : 1) * (f.age - 0.23) * 4.2)
             : 0;
           const riseY =
             !isShark && progress > fadeStart
@@ -1837,8 +1907,8 @@
           );
         }
 
-        if (f.noteLabel && f.age >= 0.14 && f.age < 0.95) {
-          const tagY = Math.max(10, f.y - 10 - Math.round((f.age - 0.14) * 5));
+        if (f.noteLabel && f.age >= 0.10 && f.age < 0.88) {
+          const tagY = Math.max(10, f.y - 10 - Math.round((f.age - 0.10) * 6));
           ctx.font = '8px monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#24061b';
@@ -1946,19 +2016,6 @@
       const statBloomLabel = document.getElementById('label-bloomed');
       if (statBloomLabel) {
         statBloomLabel.textContent = isShark ? 'TUBARÕES DESCOBERTOS' : 'FLORES TOCADAS';
-      }
-
-      const durLabel = document.getElementById('label-duration');
-      if (durLabel) {
-        durLabel.textContent = isShark ? 'SPRITE' : 'FLOR';
-      }
-
-      const selectLimit = document.getElementById('select-garden-limit');
-      if (selectLimit) {
-        const suffix = isShark ? 'tubarões' : 'flores';
-        Array.from(selectLimit.options).forEach((opt) => {
-          opt.textContent = `${opt.value} ${suffix}`;
-        });
       }
     }
 
@@ -2406,37 +2463,30 @@
       }
     }
 
-    updateHUD() {
+    _setHudText(key, el, val) {
+      if (!el || this.hudCache[key] === val) return;
+      this.hudCache[key] = val;
+      el.textContent = val;
+    }
+
+    updateHUD(dt = 0.016) {
       if (!this.hudElements) return;
-      const bearingDeg = Math.round((((this.sweepAngle * 180) / Math.PI) + 90) % 360);
-      this.hudElements.angleRad.textContent = `${this.sweepAngle.toFixed(2)} rad (${String(
-        bearingDeg
-      ).padStart(3, '0')}°)`;
-      this.hudElements.sweptTotal.textContent = `${this.totalRadiansSwept.toFixed(1)} rad`;
-      this.hudElements.activeTargets.textContent = String(this.targets.length);
-      this.hudElements.bloomedCount.textContent = String(this.stats.bloomed);
-      this.hudElements.lastDetection.textContent = this.stats.lastDetectionText;
-      this.hudElements.lastSpecies.textContent = this.stats.lastFlowerName;
 
-      if (this.hudElements.gardenCount) {
-        const activeArr =
-          this.config.themeMode === 'sharks' ? this.aquariumSharks : this.gardenPlants;
-        const livingCount = activeArr.filter((item) => item.state === 'living').length;
-        this.hudElements.gardenCount.textContent = `${livingCount} / ${this.config.maxHabitatItems}`;
-      }
-
-      const curSynth = this.getActiveSynth();
-      const expectedPerTurn = (TWO_PI / curSynth.meanRadiansPerTarget).toFixed(1);
-      this.hudElements.expectedPerTurn.textContent = `~${expectedPerTurn} alvos / volta (2π)`;
-
+      // 1. LEDs da bateria: só toca no classList quando o estado booleano muda!
       if (this.drumSampleBtns) {
         for (let i = 0; i < this.drumSampleBtns.length; i++) {
           const btn = this.drumSampleBtns[i];
           const samp = btn.dataset.sample;
-          btn.classList.toggle('lit', this.drumLedTimers[samp] > 0);
+          const isLit = this.drumLedTimers[samp] > 0;
+          if (this.drumLedLitState[samp] !== isLit) {
+            this.drumLedLitState[samp] = isLit;
+            btn.classList.toggle('lit', isLit);
+          }
         }
       }
 
+      // 2. Playheads das grades: já só atualizam quando o índice do passo muda
+      const curSynth = this.getActiveSynth();
       if (curSynth.spawnMode !== 'random' && this.stepButtons && this.stepButtons.length > 0) {
         const curStep = this.angleToCurrentStepFloor(this.sweepAngle, curSynth.rhythmSteps);
         if (curStep !== this.lastHighlightedStep) {
@@ -2468,6 +2518,48 @@
           this.lastDrumPlayhead = curDrumStep;
         }
       }
+
+      // 3. Textos de telemetria: atualizados a ~10 Hz e apenas se o texto mudou (zero reflow à toa!)
+      this.hudTimer += dt;
+      if (this.hudTimer < 0.10) return;
+      this.hudTimer = 0;
+
+      const bearingDeg = Math.round((((this.sweepAngle * 180) / Math.PI) + 90) % 360);
+      this._setHudText(
+        'angle',
+        this.hudElements.angleRad,
+        `${this.sweepAngle.toFixed(2)} rad (${String(bearingDeg).padStart(3, '0')}°)`
+      );
+      this._setHudText(
+        'swept',
+        this.hudElements.sweptTotal,
+        `${this.totalRadiansSwept.toFixed(1)} rad`
+      );
+      this._setHudText('targets', this.hudElements.activeTargets, String(this.targets.length));
+      this._setHudText('bloomed', this.hudElements.bloomedCount, String(this.stats.bloomed));
+      this._setHudText('lastHit', this.hudElements.lastDetection, this.stats.lastDetectionText);
+      this._setHudText('species', this.hudElements.lastSpecies, this.stats.lastFlowerName);
+
+      if (this.hudElements.gardenCount) {
+        const activeArr =
+          this.config.themeMode === 'sharks' ? this.aquariumSharks : this.gardenPlants;
+        let livingCount = 0;
+        for (let i = 0; i < activeArr.length; i++) {
+          if (activeArr[i].state === 'living') livingCount++;
+        }
+        this._setHudText(
+          'gardenCount',
+          this.hudElements.gardenCount,
+          `${livingCount} / ${MAX_HABITAT_ITEMS}`
+        );
+      }
+
+      const expectedPerTurn = (TWO_PI / curSynth.meanRadiansPerTarget).toFixed(1);
+      this._setHudText(
+        'expected',
+        this.hudElements.expectedPerTurn,
+        `~${expectedPerTurn} alvos / volta (2π)`
+      );
     }
 
     bindUI() {
@@ -2503,12 +2595,21 @@
         });
       });
 
-      const selectGardenMax = document.getElementById('select-garden-limit');
-      selectGardenMax.addEventListener('change', (e) => {
-        this.config.maxHabitatItems = parseInt(e.target.value, 10) || 20;
-        this.enforceHabitatLimits();
-        this.audio.playUiClick(true);
-      });
+      // IntersectionObserver: pausa apenas a renderização dos Canvases quando saem da tela no scroll mobile!
+      if ('IntersectionObserver' in window) {
+        const viewportPanel = document.querySelector('.radar-viewport-panel');
+        if (viewportPanel) {
+          const io = new IntersectionObserver(
+            (entries) => {
+              if (entries[0]) {
+                this.isViewportVisible = entries[0].isIntersecting;
+              }
+            },
+            { threshold: 0.02 }
+          );
+          io.observe(viewportPanel);
+        }
+      }
 
       // Escala Global
       const selectRoot = document.getElementById('select-root');
@@ -2864,18 +2965,10 @@
 
       // Sistema Global
       const speedSlider = document.getElementById('input-speed');
-      const durationSlider = document.getElementById('input-duration');
-      const durationVal = document.getElementById('val-duration');
 
       speedSlider.addEventListener('input', (e) => {
         this.config.sweepSpeedRadPerSec = parseFloat(e.target.value);
         this.syncSpeedLabel();
-      });
-
-      durationSlider.addEventListener('input', (e) => {
-        const v = parseFloat(e.target.value);
-        this.config.flowerDuration = v;
-        durationVal.textContent = `${v.toFixed(1)}s`;
       });
 
       const btnAudio = document.getElementById('btn-audio');
@@ -3054,14 +3147,26 @@
       const dt = Math.min(0.1, Math.max(0, rawDt));
 
       this.update(dt);
-      this.renderHabitat();
-      this.renderBackgroundAndSweep();
-      this.renderHoverOrbitGuide();
-      this.renderTargets();
-      this.renderDetectedEntities();
-      this.renderParticles();
-      this.renderSweepBeamAndHub();
-      this.updateHUD();
+
+      const shouldRender =
+        !document.hidden &&
+        this.isViewportVisible &&
+        timestamp - this.lastRenderTimestamp >= MIN_RENDER_INTERVAL_MS;
+
+      if (shouldRender) {
+        this.lastRenderTimestamp = timestamp;
+        this.renderHabitat();
+        this.renderBackgroundAndSweep();
+        this.renderHoverOrbitGuide();
+        this.renderTargets();
+        this.renderDetectedEntities();
+        this.renderParticles();
+        this.renderSweepBeamAndHub();
+      }
+
+      if (!document.hidden) {
+        this.updateHUD(dt);
+      }
 
       requestAnimationFrame((ts) => this.loop(ts));
     }

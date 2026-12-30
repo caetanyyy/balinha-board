@@ -174,6 +174,16 @@
       this.drumKit = '909';
       this.drumVolume = 0.85;
       this.lastOpenHatEnv = null;
+
+      this.isMobile = Boolean(
+        (window.matchMedia &&
+          window.matchMedia('(max-width: 920px), (pointer: coarse)').matches) ||
+          /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+      );
+      this.maxVoices = this.isMobile ? 12 : 24;
+      this.activeVoices = [];
+      this.bakedDrums = {};
+      this.bakingKits = new Set();
     }
 
     init() {
@@ -235,6 +245,8 @@
 
         this.masterGain.connect(this.compressor);
         this.compressor.connect(this.ctx.destination);
+
+        this._ensureDrumKitBaked(this.drumKit);
       }
 
       if (this.ctx && this.ctx.state === 'suspended') {
@@ -279,8 +291,257 @@
     }
 
     // ========================================================================
-    // DRUM MACHINE: SÍNTESE TR-909 / TR-808 / 16-BIT ARCADE
+    // DRUM MACHINE: PRÉ-RENDERIZAÇÃO OFFLINE ("BAKE") + SÍNTESE LEVE
     // ========================================================================
+    _renderDrumPieceOnContext(targetCtx, noiseBuf, kit, piece, velocity = 1.0) {
+      const now = 0;
+      const out = targetCtx.destination;
+
+      const triggerClick = (centerFreq, q, peakGain) => {
+        if (!noiseBuf) return;
+        const src = targetCtx.createBufferSource();
+        src.buffer = noiseBuf;
+        const bp = targetCtx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(Math.min(8000, centerFreq), now);
+        bp.Q.setValueAtTime(q, now);
+        const g = targetCtx.createGain();
+        g.gain.setValueAtTime(peakGain, now);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.025);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(out);
+        src.start(now);
+        src.stop(now + 0.032);
+      };
+
+      if (piece === 'kick') {
+        if (kit === '909') {
+          const osc = targetCtx.createOscillator();
+          const shaper = targetCtx.createWaveShaper();
+          const env = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(195, now);
+          osc.frequency.exponentialRampToValueAtTime(68, now + 0.032);
+          osc.frequency.exponentialRampToValueAtTime(49, now + 0.26);
+          shaper.curve = this.warmDriveCurve;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.46 * velocity, now + 0.002);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+          osc.connect(shaper);
+          shaper.connect(env);
+          env.connect(out);
+          triggerClick(2600, 1.5, 0.16 * velocity);
+          osc.start(now);
+          osc.stop(now + 0.32);
+        } else if (kit === '808') {
+          const osc = targetCtx.createOscillator();
+          const env = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(145, now);
+          osc.frequency.exponentialRampToValueAtTime(52, now + 0.045);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.48);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.50 * velocity, now + 0.003);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.50);
+          osc.connect(env);
+          env.connect(out);
+          osc.start(now);
+          osc.stop(now + 0.52);
+        } else {
+          const osc = targetCtx.createOscillator();
+          const env = targetCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(48, now + 0.09);
+          env.gain.setValueAtTime(0.44 * velocity, now);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.connect(env);
+          env.connect(out);
+          triggerClick(1800, 2.0, 0.14 * velocity);
+          osc.start(now);
+          osc.stop(now + 0.20);
+        }
+        return;
+      }
+
+      if (piece === 'snare') {
+        const is909 = kit === '909';
+        const is16 = kit === '16bit';
+        [is909 ? 185 : 175, is909 ? 330 : 295].forEach((f, idx) => {
+          const osc = targetCtx.createOscillator();
+          const g = targetCtx.createGain();
+          osc.type = is16 ? 'square' : 'triangle';
+          osc.frequency.setValueAtTime(f * 1.35, now);
+          osc.frequency.exponentialRampToValueAtTime(f, now + 0.035);
+          g.gain.setValueAtTime((idx === 0 ? 0.20 : 0.12) * velocity, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(g);
+          g.connect(out);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        });
+        if (noiseBuf) {
+          const src = targetCtx.createBufferSource();
+          src.buffer = noiseBuf;
+          const hp = targetCtx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.setValueAtTime(is909 ? 1400 : 1900, now);
+          const lp = targetCtx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(is16 ? 5500 : 8500, now);
+          const nEnv = targetCtx.createGain();
+          const snDur = is909 ? 0.20 : 0.15;
+          nEnv.gain.setValueAtTime(0.24 * velocity, now);
+          nEnv.gain.exponentialRampToValueAtTime(0.001, now + snDur);
+          src.connect(hp);
+          hp.connect(lp);
+          lp.connect(nEnv);
+          nEnv.connect(out);
+          src.start(now);
+          src.stop(now + snDur + 0.02);
+        }
+        return;
+      }
+
+      if (piece === 'clap') {
+        if (!noiseBuf) return;
+        const src = targetCtx.createBufferSource();
+        src.buffer = noiseBuf;
+        const bp = targetCtx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(kit === '808' ? 1150 : 1350, now);
+        bp.Q.setValueAtTime(kit === '16bit' ? 2.8 : 1.7, now);
+        const env = targetCtx.createGain();
+        const peak = 0.28 * velocity;
+        env.gain.setValueAtTime(peak, now);
+        env.gain.exponentialRampToValueAtTime(0.03, now + 0.010);
+        env.gain.setValueAtTime(peak * 0.9, now + 0.011);
+        env.gain.exponentialRampToValueAtTime(0.03, now + 0.021);
+        env.gain.setValueAtTime(peak * 0.85, now + 0.022);
+        env.gain.exponentialRampToValueAtTime(0.04, now + 0.033);
+        env.gain.setValueAtTime(peak * 0.75, now + 0.034);
+        env.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+        src.connect(bp);
+        bp.connect(env);
+        env.connect(out);
+        src.start(now);
+        src.stop(now + 0.23);
+        return;
+      }
+
+      if (piece === 'rim') {
+        const osc1 = targetCtx.createOscillator();
+        const osc2 = targetCtx.createOscillator();
+        const bp = targetCtx.createBiquadFilter();
+        const env = targetCtx.createGain();
+        osc1.type = 'triangle';
+        osc2.type = 'square';
+        osc1.frequency.setValueAtTime(kit === '808' ? 1750 : 1580, now);
+        osc2.frequency.setValueAtTime(kit === '808' ? 520 : 480, now);
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1600, now);
+        bp.Q.setValueAtTime(3.2, now);
+        env.gain.setValueAtTime(0.24 * velocity, now);
+        env.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
+        osc1.connect(bp);
+        osc2.connect(bp);
+        bp.connect(env);
+        env.connect(out);
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + 0.05);
+        osc2.stop(now + 0.05);
+        return;
+      }
+
+      if (piece === 'ch' || piece === 'oh') {
+        const isOpen = piece === 'oh';
+        const dur = isOpen ? (kit === '909' ? 0.27 : 0.23) : kit === '16bit' ? 0.038 : 0.052;
+        const hp = targetCtx.createBiquadFilter();
+        const env = targetCtx.createGain();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(kit === '909' ? 6800 : 7600, now);
+        const metalLevel = kit === '16bit' ? 0.03 : 0.05;
+        CYMBAL_RATIOS.forEach((f) => {
+          const sq = targetCtx.createOscillator();
+          const g = targetCtx.createGain();
+          sq.type = 'square';
+          sq.frequency.setValueAtTime(f * (kit === '909' ? 1.08 : 1.0), now);
+          g.gain.setValueAtTime(metalLevel, now);
+          sq.connect(g);
+          g.connect(hp);
+          sq.start(now);
+          sq.stop(now + dur + 0.015);
+        });
+        if (noiseBuf) {
+          const nSrc = targetCtx.createBufferSource();
+          nSrc.buffer = noiseBuf;
+          const nGain = targetCtx.createGain();
+          nGain.gain.setValueAtTime(isOpen ? 0.22 : 0.17, now);
+          nSrc.connect(nGain);
+          nGain.connect(hp);
+          nSrc.start(now);
+          nSrc.stop(now + dur + 0.015);
+        }
+        const peak = (isOpen ? 0.22 : 0.16) * velocity;
+        env.gain.setValueAtTime(0.001, now);
+        env.gain.linearRampToValueAtTime(peak, now + 0.002);
+        env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+        hp.connect(env);
+        env.connect(out);
+      }
+    }
+
+    _ensureDrumKitBaked(kit) {
+      if (this.bakedDrums[kit] || this.bakingKits.has(kit) || !this.ctx) return;
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!OfflineCtx) return;
+
+      this.bakingKits.add(kit);
+      const sr = this.ctx.sampleRate || 44100;
+      const durations = { kick: 0.54, snare: 0.24, clap: 0.25, rim: 0.07, ch: 0.08, oh: 0.30 };
+      const echoAmounts = { kick: 0, snare: 0.45, clap: 0.65, rim: 0.85, ch: 0.05, oh: 0.20 };
+      const kitStore = {};
+
+      const pieces = Object.keys(durations);
+      let remaining = pieces.length;
+
+      pieces.forEach((piece) => {
+        try {
+          const len = Math.ceil(sr * durations[piece]);
+          const offCtx = new OfflineCtx(1, len, sr);
+          const nLen = Math.min(len, Math.floor(sr * 0.35));
+          const localNoise = offCtx.createBuffer(1, nLen, sr);
+          const nData = localNoise.getChannelData(0);
+          const srcData = this.noiseBuffer ? this.noiseBuffer.getChannelData(0) : null;
+          for (let i = 0; i < nLen; i++) {
+            nData[i] = srcData ? srcData[i % srcData.length] : Math.random() * 2 - 1;
+          }
+
+          this._renderDrumPieceOnContext(offCtx, localNoise, kit, piece, 1.0);
+          offCtx
+            .startRendering()
+            .then((renderedBuffer) => {
+              kitStore[piece] = {
+                buffer: renderedBuffer,
+                echoAmt: echoAmounts[piece],
+              };
+              remaining--;
+              if (remaining <= 0) {
+                this.bakedDrums[kit] = kitStore;
+                this.bakingKits.delete(kit);
+              }
+            })
+            .catch(() => {
+              this.bakingKits.delete(kit);
+            });
+        } catch (_) {
+          this.bakingKits.delete(kit);
+        }
+      });
+    }
+
     playDrumHit(piece, velocity = 1.0, sendToDubEcho = false) {
       if (!this.enabled || !this.drumEnabled || this.drumVolume <= 0.001) return;
       if (!this.ctx) this.init();
@@ -288,6 +549,53 @@
 
       const now = this.ctx.currentTime;
       const kit = this.drumKit;
+      this._ensureDrumKitBaked(kit);
+
+      // Choke realista do Open Hi-Hat quando o Closed Hi-Hat toca
+      if (piece === 'ch' && this.lastOpenHatEnv) {
+        try {
+          this.lastOpenHatEnv.gain.cancelScheduledValues(now);
+          this.lastOpenHatEnv.gain.setTargetAtTime(0.0001, now, 0.008);
+        } catch (_) {}
+        this.lastOpenHatEnv = null;
+      }
+
+      const baked = this.bakedDrums[kit] && this.bakedDrums[kit][piece];
+      if (baked && baked.buffer) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = baked.buffer;
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(velocity, now);
+        src.connect(env);
+        env.connect(this.drumBusGain);
+
+        let echoSendNode = null;
+        if (sendToDubEcho && baked.echoAmt > 0 && this.delayInput) {
+          echoSendNode = this.ctx.createGain();
+          echoSendNode.gain.setValueAtTime(baked.echoAmt * 0.45 * this.drumVolume, now);
+          env.connect(echoSendNode);
+          echoSendNode.connect(this.delayInput);
+        }
+
+        if (piece === 'oh') {
+          this.lastOpenHatEnv = env;
+        }
+
+        src.onended = () => {
+          try {
+            src.disconnect();
+            env.disconnect();
+            if (echoSendNode) echoSendNode.disconnect();
+          } catch (_) {}
+          if (this.lastOpenHatEnv === env) {
+            this.lastOpenHatEnv = null;
+          }
+        };
+
+        src.start(now);
+        return;
+      }
+
       const out = this.drumBusGain;
 
       const routeDrum = (node, echoAmt = 0) => {
@@ -525,22 +833,57 @@
     }
 
     // ========================================================================
-    // SÍNTESE MULTITIMBRAL COM SUPORTE UNIVERSAL A NOTA ÚNICA E ACORDE!
+    // SÍNTESE MULTITIMBRAL COM LIMITE DE POLIFONIA E AUTO-DISCONNECT
     // ========================================================================
-    _routeSynthVoice(node, patchVolume, patchEchoSend, voiceEchoMult = 1.0) {
+    _routeSynthVoice(node, patchVolume, patchEchoSend, voiceEchoMult = 1.0, approxDur = 0.75) {
       const now = this.ctx.currentTime;
+
+      // Controle de polifonia (Voice Stealing suave para não estourar CPU mobile)
+      while (this.activeVoices.length >= this.maxVoices) {
+        const oldest = this.activeVoices.shift();
+        if (oldest && !oldest.cleaned) {
+          oldest.cleaned = true;
+          try {
+            oldest.vGain.gain.cancelScheduledValues(now);
+            oldest.vGain.gain.setTargetAtTime(0.0001, now, 0.008);
+            setTimeout(() => {
+              try {
+                oldest.vGain.disconnect();
+                if (oldest.send) oldest.send.disconnect();
+              } catch (_) {}
+            }, 45);
+          } catch (_) {}
+        }
+      }
+
       const vGain = this.ctx.createGain();
       vGain.gain.setValueAtTime(Math.max(0, patchVolume), now);
       node.connect(vGain);
       vGain.connect(this.masterGain);
 
+      let send = null;
       const totalEcho = patchEchoSend * voiceEchoMult;
       if (this.delayInput && totalEcho > 0.005 && patchVolume > 0.005) {
-        const send = this.ctx.createGain();
+        send = this.ctx.createGain();
         send.gain.setValueAtTime(Math.min(1.2, totalEcho), now);
         vGain.connect(send);
         send.connect(this.delayInput);
       }
+
+      const voiceEntry = { vGain, send, cleaned: false };
+      this.activeVoices.push(voiceEntry);
+
+      setTimeout(() => {
+        if (!voiceEntry.cleaned) {
+          voiceEntry.cleaned = true;
+          const idx = this.activeVoices.indexOf(voiceEntry);
+          if (idx !== -1) this.activeVoices.splice(idx, 1);
+          try {
+            vGain.disconnect();
+            if (send) send.disconnect();
+          } catch (_) {}
+        }
+      }, Math.ceil((approxDur + 0.12) * 1000));
     }
 
     _toBassRegister(freqHz, maxHz = 240, minHz = 46) {
@@ -580,16 +923,21 @@
 
     _triggerM1PianoString(freq, now, peakGain, cutMod, dur, outNode) {
       const saw = this.ctx.createOscillator();
-      const tri = this.ctx.createOscillator();
       saw.type = 'sawtooth';
-      tri.type = 'triangle';
       saw.frequency.setValueAtTime(freq, now);
-      tri.frequency.setValueAtTime(freq * 2, now);
       saw.detune.setValueAtTime(-3.5, now);
-      tri.detune.setValueAtTime(3.5, now);
 
-      const triMix = this.ctx.createGain();
-      triMix.gain.setValueAtTime(0.55, now);
+      let tri = null;
+      let triMix = null;
+      if (!this.isMobile) {
+        tri = this.ctx.createOscillator();
+        tri.type = 'triangle';
+        tri.frequency.setValueAtTime(freq * 2, now);
+        tri.detune.setValueAtTime(3.5, now);
+
+        triMix = this.ctx.createGain();
+        triMix.gain.setValueAtTime(0.55, now);
+      }
 
       const fmCarrier = this.ctx.createOscillator();
       const fmMod = this.ctx.createOscillator();
@@ -609,14 +957,17 @@
       voiceFilter.frequency.exponentialRampToValueAtTime(sustainCut, now + 0.22);
 
       const env = this.ctx.createGain();
+      const adjPeak = this.isMobile ? peakGain * 1.15 : peakGain;
       env.gain.setValueAtTime(0.001, now);
-      env.gain.linearRampToValueAtTime(peakGain, now + 0.003);
-      env.gain.exponentialRampToValueAtTime(peakGain * 0.36, now + 0.13);
+      env.gain.linearRampToValueAtTime(adjPeak, now + 0.003);
+      env.gain.exponentialRampToValueAtTime(adjPeak * 0.36, now + 0.13);
       env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
 
       saw.connect(voiceFilter);
-      tri.connect(triMix);
-      triMix.connect(voiceFilter);
+      if (tri && triMix) {
+        tri.connect(triMix);
+        triMix.connect(voiceFilter);
+      }
       fmMod.connect(fmModGain);
       fmModGain.connect(fmCarrier.frequency);
       fmCarrier.connect(voiceFilter);
@@ -625,13 +976,13 @@
       env.connect(outNode);
 
       saw.start(now);
-      tri.start(now);
+      if (tri) tri.start(now);
       fmMod.start(now);
       fmCarrier.start(now);
 
       const stopAt = now + dur + 0.02;
       saw.stop(stopAt);
-      tri.stop(stopAt);
+      if (tri) tri.stop(stopAt);
       fmMod.stop(stopAt);
       fmCarrier.stop(stopAt);
     }
@@ -733,8 +1084,8 @@
     ) {
       const now = this.ctx.currentTime + startOffsetSec;
       const isMultiVoice = voices.length > 1;
-      const connectOut = (node, echoMult = 1.0) => {
-        this._routeSynthVoice(node, volume, echoSend, echoMult);
+      const connectOut = (node, echoMult = 1.0, approxDur = 0.85) => {
+        this._routeSynthVoice(node, volume, echoSend, echoMult, approxDur);
       };
 
       switch (timbre) {
@@ -769,7 +1120,7 @@
             );
           });
 
-          if (isMultiVoice) {
+          if (isMultiVoice && !this.isMobile) {
             this._triggerM1PianoString(rootMid * 0.5, now, 0.07, cutMod, dur * 1.05, bus);
           }
           break;
@@ -939,13 +1290,24 @@
             now + 0.42
           );
 
+          const detunes = this.isMobile
+            ? isMultiVoice
+              ? [-16, 16]
+              : [-18, 0, 18]
+            : isMultiVoice
+            ? [-20, 0, 20]
+            : [-24, -11, 0, 11, 24];
+          const vGain = this.isMobile
+            ? isMultiVoice
+              ? 0.062
+              : 0.088
+            : isMultiVoice
+            ? 0.048
+            : 0.068;
           const dur = isMultiVoice ? 0.50 : 0.38;
-          const vGain = isMultiVoice ? 0.048 : 0.068;
           env.gain.setValueAtTime(0.001, now);
           env.gain.linearRampToValueAtTime(vGain, now + 0.01);
           env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-
-          const detunes = isMultiVoice ? [-20, 0, 20] : [-24, -11, 0, 11, 24];
           voices.forEach((vf) => {
             const f = this._toMidRegister(vf, 880, 174);
             detunes.forEach((cents) => {
@@ -1072,7 +1434,7 @@
           );
 
           shaper.curve = this.acidDriveCurve;
-          shaper.oversample = '2x';
+          shaper.oversample = this.isMobile ? 'none' : '2x';
 
           const dur = isAccentOrChord ? 0.34 : 0.25;
           env.gain.setValueAtTime(0.001, now);
@@ -1352,7 +1714,7 @@
           lfo.stop(now + dur + 0.03);
 
           filter.connect(env);
-          connectOut(env, 1.25);
+          connectOut(env, 1.25, 1.6);
           break;
         }
 
