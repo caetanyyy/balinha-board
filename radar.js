@@ -53,7 +53,7 @@
   const AUDIO_LOOKAHEAD_SEC = 0.11;        // Olha 110ms à frente dentro do próprio rAF (sem setInterval concorrente!)
   const AUDIO_SAFETY_FLOOR_SEC = 0.008;    // Margem mínima de 8ms à frente do ponteiro da thread de áudio
   const NUM_LIVE_SCENES = 4;
-  const LIVE_SET_STORAGE_KEY = 'balinha_board_liveset_v3';
+  const LIVE_SET_STORAGE_KEY = 'balinha_board_liveset_v4';
 
   function utf8ToBase64Url(str) {
     const bytes = new TextEncoder().encode(str);
@@ -113,52 +113,116 @@
   ];
 
   // Nos presets dos Synths: 0 = silêncio, 1 = Nota Única (●), 2 = Acorde na Escala (◆)
+  // Quando "semitones" é definido, cada passo ativo já vem preenchido com uma nota fixa da escala!
   const RHYTHM_PRESETS = {
+    // --- MELODIAS & PROGRESSÕES PRONTAS (NOTAS FIXAS DE EXEMPLO) ---
+    mel_house_prog: {
+      group: 'Melodias & Progressões Prontas (Notas Fixas)',
+      name: '★ Progressão House 90s (Acordes I-VI-III-VII)',
+      pattern:   [2, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 1, 0, 1, 2, 0],
+      semitones: [0, null, null, 0, null, null, 8, null, 3, null, null, 3, null, 7, 10, null],
+    },
+    mel_kawaii_hook: {
+      group: 'Melodias & Progressões Prontas (Notas Fixas)',
+      name: '★ Tema Kawaii / Balinha (Melodia Doce)',
+      pattern:   [1, 0, 1, 1, 0, 1, 2, 0, 1, 0, 1, 1, 2, 0, 1, 0],
+      semitones: [12, null, 15, 19, null, 17, 15, null, 12, null, 10, 12, 19, null, 15, null],
+    },
+    mel_acid_hypno: {
+      group: 'Melodias & Progressões Prontas (Notas Fixas)',
+      name: '★ Riff Acid 303 Hipnótico (Oitavado)',
+      pattern:   [1, 1, 0, 1, 2, 0, 1, 1, 1, 0, 1, 1, 2, 1, 0, 1],
+      semitones: [0, 0, null, 12, 10, null, 7, 0, 0, null, 12, 15, 12, 10, null, 7],
+    },
+    mel_ukg_chords: {
+      group: 'Melodias & Progressões Prontas (Notas Fixas)',
+      name: '★ Deep Garage / 2-Step Soul (Acordes)',
+      pattern:   [2, 0, 0, 2, 0, 1, 0, 2, 0, 0, 2, 0, 1, 0, 1, 0],
+      semitones: [0, null, null, 5, null, 12, null, 7, null, null, 3, null, 10, null, 7, null],
+    },
+    mel_walking_funk: {
+      group: 'Melodias & Progressões Prontas (Notas Fixas)',
+      name: '★ Baixo Funk / Synth-Pop (Groove Fixo)',
+      pattern:   [1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 2, 0, 1, 1],
+      semitones: [0, null, 12, null, 7, null, 5, 7, 0, null, 12, null, 10, null, 7, 5],
+    },
+    mel_trance_gate: {
+      group: 'Melodias & Progressões Prontas (Notas Fixas)',
+      name: '★ Hino Rave / Trance Arpejado',
+      pattern:   [2, 1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 2, 1, 1, 1],
+      semitones: [0, 7, 12, 15, 12, 7, 8, 12, 3, 7, 10, 15, 10, 7, 5, 3],
+    },
+    mel_dub_echo: {
+      group: 'Melodias & Progressões Prontas (Notas Fixas)',
+      name: '★ Stabs Dub / Tape Echo (Contratempo)',
+      pattern:   [0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 1, 2, 0],
+      semitones: [null, null, 0, null, null, null, 5, null, null, null, 0, null, null, 12, 7, null],
+    },
+    mel_arcade_boss: {
+      group: 'Melodias & Progressões Prontas (Notas Fixas)',
+      name: '★ Fase 16-Bit / Boss Battle',
+      pattern:   [2, 0, 1, 1, 1, 0, 1, 1, 2, 0, 1, 1, 2, 0, 2, 0],
+      semitones: [0, null, 0, 3, 5, null, 7, 10, 12, null, 10, 7, 8, null, 7, null],
+    },
+
+    // --- PADRÕES RÍTMICOS PUROS (NOTAS EM AUTO / MELODIA DAS BATIDAS) ---
     house_piano_90s: {
-      name: 'Piano House 90s (Clássico)',
+      group: 'Padrões Rítmicos (Notas em AUTO)',
+      name: 'Piano House 90s (Ritmo AUTO)',
       pattern: [2, 0, 0, 1, 0, 0, 2, 0, 0, 1, 0, 1, 2, 0, 1, 0],
     },
     uk_garage_2step: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'UK Garage / 2-Step Organ',
       pattern: [1, 0, 0, 1, 0, 1, 0, 2, 0, 0, 1, 0, 1, 0, 0, 1],
     },
     baiao_16: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Baião / Tresillo (3-3-2)',
       pattern: [2, 0, 0, 1, 0, 0, 1, 0, 2, 0, 0, 1, 0, 0, 1, 0],
     },
     pulso_4: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Pulso 4/4 (Techno / Dub)',
       pattern: [2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0],
     },
     acid_line: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Linha Acid 303 (Sincopada)',
       pattern: [1, 1, 0, 1, 2, 0, 1, 1, 0, 1, 1, 0, 1, 0, 2, 1],
     },
     dub_offbeat: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Dub Skank / Offbeat',
       pattern: [0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 1, 2, 0],
     },
     colcheias_8: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Colcheias Regulares (8/8)',
       pattern: [2, 0, 1, 0, 1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 1, 0],
     },
     bossa_clave: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Bossa / Clave (5 em 16)',
       pattern: [2, 0, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 2, 0, 0, 0],
     },
     samba_16: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Samba Sincopado',
       pattern: [2, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0],
     },
     euclid_5_8: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Euclidiano 5/8 (Cinquillo)',
       pattern: [2, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0],
     },
     galope_rpg: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Galope 16-Bit (Batalha RPG)',
       pattern: [2, 0, 1, 1, 1, 0, 1, 1, 2, 0, 1, 1, 1, 0, 1, 1],
     },
     semicolcheias_16: {
+      group: 'Padrões Rítmicos (Notas em AUTO)',
       name: 'Sequência Contínua (Cheia)',
       pattern: [2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1],
     },
@@ -220,6 +284,62 @@
       ch:    [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
       oh:    [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
       rim:   [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    },
+    jungle_amen: {
+      kick:  [2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0],
+      snare: [0, 0, 0, 0, 2, 0, 0, 1, 0, 1, 0, 0, 2, 0, 0, 1],
+      clap:  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      ch:    [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0],
+      oh:    [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1],
+      rim:   [0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0],
+    },
+    synthwave_80s: {
+      kick:  [2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 0],
+      snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0],
+      clap:  [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1],
+      ch:    [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      oh:    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      rim:   [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0],
+    },
+    baile_funk: {
+      kick:  [2, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0],
+      snare: [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0],
+      clap:  [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      ch:    [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      oh:    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      rim:   [1, 0, 0, 2, 0, 1, 2, 0, 0, 1, 0, 2, 0, 0, 2, 0],
+    },
+    reggaeton_dembow: {
+      kick:  [2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0],
+      snare: [0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0],
+      clap:  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      ch:    [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1],
+      oh:    [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+      rim:   [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0],
+    },
+    breakbeat_90s: {
+      kick:  [2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0],
+      snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0],
+      clap:  [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      ch:    [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0],
+      oh:    [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+      rim:   [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+    },
+    afro_tribal: {
+      kick:  [2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0],
+      snare: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      clap:  [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+      ch:    [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0],
+      oh:    [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
+      rim:   [0, 0, 0, 2, 0, 0, 1, 0, 0, 2, 0, 0, 2, 0, 0, 1],
+    },
+    lofi_boombap: {
+      kick:  [2, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0],
+      snare: [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0],
+      clap:  [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+      ch:    [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1],
+      oh:    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+      rim:   [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
     },
   };
 
@@ -473,11 +593,51 @@
       requestAnimationFrame((ts) => this.loop(ts));
     }
 
+    _resolvePresetStepNotes(preset, baseSteps, rhythmSteps) {
+      if (!preset || !Array.isArray(preset.semitones)) {
+        return new Array(rhythmSteps).fill(null);
+      }
+      const scaleDef = MUSICAL_SCALES[this.config.scaleKey];
+      const intervals = scaleDef && scaleDef.intervals;
+      if (!intervals || intervals.length === 0) {
+        return new Array(rhythmSteps).fill(null);
+      }
+
+      const maxSemitones = Math.max(1, this.config.octaves) * 12;
+      const scaleOffsets = [];
+      for (let s = 0; s <= maxSemitones; s++) {
+        if (intervals.includes(s % 12)) {
+          scaleOffsets.push(s);
+        }
+      }
+      if (scaleOffsets.length === 0) {
+        return new Array(rhythmSteps).fill(null);
+      }
+
+      const rawMapped = preset.semitones.map((semi) => {
+        if (semi === null || semi === undefined) return null;
+        let bestIdx = 0;
+        let bestDist = Math.abs(scaleOffsets[0] - semi);
+        for (let i = 1; i < scaleOffsets.length; i++) {
+          const d = Math.abs(scaleOffsets[i] - semi);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
+      });
+
+      const oneTurnNotes = adaptStepNotesToLength(rawMapped, baseSteps);
+      return resizeArrayByLoopLength(oneTurnNotes, rhythmSteps, null);
+    }
+
     _makeSynthState(synthIdx, opts) {
       const baseSteps = opts.baseSteps || 16;
       const loopFactor = opts.loopFactor || 1;
       const rhythmSteps = Math.max(2, Math.round(baseSteps * loopFactor));
-      const preset = RHYTHM_PRESETS[opts.rhythmPresetKey] || RHYTHM_PRESETS.house_piano_90s;
+      const presetKey = opts.rhythmPresetKey || 'mel_house_prog';
+      const preset = RHYTHM_PRESETS[presetKey] || RHYTHM_PRESETS.house_piano_90s;
       const oneTurn = adaptPatternToLength(preset.pattern, baseSteps);
       return {
         synthIdx,
@@ -487,12 +647,12 @@
         cutoff: opts.cutoff ?? 1.0,
         echoSend: opts.echoSend ?? 0.3,
         spawnMode: opts.spawnMode || 'rhythm',
-        rhythmPresetKey: opts.rhythmPresetKey || 'house_piano_90s',
+        rhythmPresetKey: presetKey,
         baseSteps,
         loopFactor,
         rhythmSteps,
         rhythmPattern: resizeArrayByLoopLength(oneTurn, rhythmSteps, 0),
-        stepNotes: new Array(rhythmSteps).fill(null),
+        stepNotes: this._resolvePresetStepNotes(preset, baseSteps, rhythmSteps),
         melodyMotion: opts.melodyMotion || 'random_scale',
         arpCursor: 0,
         arpDirection: 1,
@@ -512,7 +672,7 @@
       });
 
       return [
-        // PRESET 1: House Clássico 90s (Piano M1 + Acid 303 + TR-909)
+        // PRESET 1: House Clássico 90s c/ Progressão de Acordes Fixos (Piano M1 + Moog Funk + Strings 90s + TR-909)
         {
           sceneIdx: 0,
           synths: [
@@ -520,32 +680,31 @@
               enabled: true,
               timbre: 'house_piano_chord',
               volume: 0.90,
-              cutoff: 1.0,
+              cutoff: 1.05,
               echoSend: 0.30,
-              rhythmPresetKey: 'house_piano_90s',
+              rhythmPresetKey: 'mel_house_prog',
               baseSteps: 16,
               melodyMotion: 'random_scale',
               meanRadiansPerTarget: 0.85,
             }),
             this._makeSynthState(1, {
               enabled: true,
-              timbre: 'acid_303',
-              volume: 0.78,
-              cutoff: 0.95,
-              echoSend: 0.24,
-              rhythmPresetKey: 'uk_garage_2step',
+              timbre: 'moog_funk',
+              volume: 0.82,
+              cutoff: 1.0,
+              echoSend: 0.14,
+              rhythmPresetKey: 'mel_walking_funk',
               baseSteps: 16,
               melodyMotion: 'wave',
               meanRadiansPerTarget: 1.10,
             }),
             this._makeSynthState(2, {
               enabled: false,
-              timbre: 'dub_pad',
-              volume: 0.80,
+              timbre: 'solina_strings',
+              volume: 0.72,
               cutoff: 1.05,
-              echoSend: 0.58,
-              spawnMode: 'random',
-              rhythmPresetKey: 'dub_offbeat',
+              echoSend: 0.48,
+              rhythmPresetKey: 'pulso_4',
               baseSteps: 8,
               melodyMotion: 'arp_up',
               meanRadiansPerTarget: 1.60,
@@ -560,27 +719,27 @@
           drumSteps: 16,
           drumTracks: makeEmptyTracks(16),
         },
-        // PRESET 2: Deep Garage & Rhodes (Rhodes + Wobble Bass + Sino FM + TR-808 2-Step)
+        // PRESET 2: Kawaii Candy Pop (Whistle Kawaii + Sub Pluck + Caixinha de Música + Kit Kawaii)
         {
           sceneIdx: 1,
           synths: [
             this._makeSynthState(0, {
               enabled: true,
-              timbre: 'rhodes_ep',
-              volume: 0.88,
-              cutoff: 1.05,
-              echoSend: 0.40,
-              rhythmPresetKey: 'bossa_clave',
+              timbre: 'kawaii_whistle',
+              volume: 0.86,
+              cutoff: 1.10,
+              echoSend: 0.34,
+              rhythmPresetKey: 'mel_kawaii_hook',
               baseSteps: 16,
               melodyMotion: 'wave',
               meanRadiansPerTarget: 0.95,
             }),
             this._makeSynthState(1, {
               enabled: true,
-              timbre: 'wobble_bass',
-              volume: 0.82,
-              cutoff: 0.90,
-              echoSend: 0.12,
+              timbre: 'sub_pluck',
+              volume: 0.84,
+              cutoff: 1.0,
+              echoSend: 0.16,
               rhythmPresetKey: 'baiao_16',
               baseSteps: 16,
               melodyMotion: 'arp_down',
@@ -588,36 +747,36 @@
             }),
             this._makeSynthState(2, {
               enabled: true,
-              timbre: 'fm_bell',
-              volume: 0.62,
+              timbre: 'music_box',
+              volume: 0.68,
               cutoff: 1.10,
-              echoSend: 0.36,
-              rhythmPresetKey: 'dub_offbeat',
+              echoSend: 0.40,
+              rhythmPresetKey: 'mel_dub_echo',
               baseSteps: 8,
               melodyMotion: 'arp_up',
               meanRadiansPerTarget: 1.50,
             }),
           ],
           drumEnabled: true,
-          drumKit: '808',
-          drumVolume: 0.85,
+          drumKit: 'kawaii',
+          drumVolume: 0.88,
           drumStyle: 'uk_2step',
           drumBaseSteps: 16,
           drumLoopFactor: 1,
           drumSteps: 16,
           drumTracks: makeEmptyTracks(16),
         },
-        // PRESET 3: Peak Acid Rave (SuperSaw + Acid Line + Dub Chord + TR-909 Acid Techno)
+        // PRESET 3: Peak Rave & Acid (Hoover Rave + Acid 303 Hipnótico + Dub Chord + TR-909 Acid Techno)
         {
           sceneIdx: 2,
           synths: [
             this._makeSynthState(0, {
               enabled: true,
-              timbre: 'rave_supersaw',
-              volume: 0.84,
+              timbre: 'hoover_rave',
+              volume: 0.82,
               cutoff: 1.15,
-              echoSend: 0.44,
-              rhythmPresetKey: 'colcheias_8',
+              echoSend: 0.34,
+              rhythmPresetKey: 'mel_trance_gate',
               baseSteps: 16,
               melodyMotion: 'arp_up',
               meanRadiansPerTarget: 0.80,
@@ -628,7 +787,7 @@
               volume: 0.86,
               cutoff: 1.30,
               echoSend: 0.28,
-              rhythmPresetKey: 'acid_line',
+              rhythmPresetKey: 'mel_acid_hypno',
               baseSteps: 16,
               melodyMotion: 'wave',
               meanRadiansPerTarget: 0.90,
@@ -639,7 +798,7 @@
               volume: 0.72,
               cutoff: 1.0,
               echoSend: 0.60,
-              rhythmPresetKey: 'dub_offbeat',
+              rhythmPresetKey: 'mel_dub_echo',
               baseSteps: 16,
               melodyMotion: 'random_scale',
               meanRadiansPerTarget: 1.40,
@@ -654,7 +813,7 @@
           drumSteps: 16,
           drumTracks: makeEmptyTracks(16),
         },
-        // PRESET 4: Arcade 16-Bit & Electro (Chiptune Pulse + FM Slap Bass + Harpa Cristal + Kit 16-Bit)
+        // PRESET 4: Jungle & Arcade 16-Bit (Chiptune Boss + Donk Bass + Choir 32-Bit + Jungle Amen)
         {
           sceneIdx: 3,
           synths: [
@@ -664,38 +823,38 @@
               volume: 0.84,
               cutoff: 1.10,
               echoSend: 0.22,
-              rhythmPresetKey: 'galope_rpg',
+              rhythmPresetKey: 'mel_arcade_boss',
               baseSteps: 16,
               melodyMotion: 'arp_up',
               meanRadiansPerTarget: 0.85,
             }),
             this._makeSynthState(1, {
               enabled: true,
-              timbre: 'fm_slap_bass',
-              volume: 0.86,
-              cutoff: 1.0,
+              timbre: 'donk_bass',
+              volume: 0.84,
+              cutoff: 1.05,
               echoSend: 0.14,
-              rhythmPresetKey: 'samba_16',
+              rhythmPresetKey: 'uk_garage_2step',
               baseSteps: 16,
               melodyMotion: 'arp_down',
               meanRadiansPerTarget: 1.05,
             }),
             this._makeSynthState(2, {
               enabled: true,
-              timbre: 'crystal_harp',
-              volume: 0.68,
-              cutoff: 1.15,
-              echoSend: 0.34,
-              rhythmPresetKey: 'euclid_5_8',
+              timbre: 'choir_pad',
+              volume: 0.66,
+              cutoff: 1.10,
+              echoSend: 0.48,
+              rhythmPresetKey: 'pulso_4',
               baseSteps: 8,
               melodyMotion: 'wave',
               meanRadiansPerTarget: 1.35,
             }),
           ],
           drumEnabled: true,
-          drumKit: '16bit',
-          drumVolume: 0.86,
-          drumStyle: 'electro_808',
+          drumKit: 'jungle',
+          drumVolume: 0.88,
+          drumStyle: 'jungle_amen',
           drumBaseSteps: 16,
           drumLoopFactor: 1,
           drumSteps: 16,
@@ -1007,7 +1166,16 @@
       TIMBRE_GROUPS.forEach((grp) => grp.items.forEach((it) => validTimbres.add(it.id)));
       const validModes = new Set(['rhythm', 'random', 'hybrid']);
       const validMotions = new Set(['random_scale', 'arp_up', 'arp_down', 'wave']);
-      const validKits = new Set(['909', '808', '16bit']);
+      const validKits = new Set([
+        '909',
+        '808',
+        '16bit',
+        'linn80s',
+        'jungle',
+        'lofi',
+        'baile',
+        'kawaii',
+      ]);
 
       const fallbackScenes = this._createDefaultScenes();
       for (let i = 0; i < fallbackScenes.length; i++) {
@@ -2189,11 +2357,20 @@
 
       switch (synth1.rhythmPresetKey) {
         case 'uk_garage_2step':
+        case 'mel_ukg_chords':
+        case 'mel_kawaii_hook':
           return 'uk_2step';
         case 'acid_line':
+        case 'mel_acid_hypno':
+        case 'mel_trance_gate':
           return 'acid_techno';
         case 'dub_offbeat':
+        case 'mel_dub_echo':
           return 'dub_onedrop';
+        case 'mel_walking_funk':
+          return 'synthwave_80s';
+        case 'mel_arcade_boss':
+          return 'jungle_amen';
         case 'baiao_16':
         case 'bossa_clave':
         case 'samba_16':
@@ -5010,11 +5187,25 @@
       });
 
       const selectRhythm = document.getElementById('select-rhythm');
+      selectRhythm.innerHTML = '';
+      const rhythmGroups = new Map();
       Object.entries(RHYTHM_PRESETS).forEach(([key, def]) => {
-        const opt = document.createElement('option');
-        opt.value = key;
-        opt.textContent = def.name;
-        selectRhythm.appendChild(opt);
+        const gLabel = def.group || 'Padrões';
+        if (!rhythmGroups.has(gLabel)) {
+          rhythmGroups.set(gLabel, []);
+        }
+        rhythmGroups.get(gLabel).push([key, def]);
+      });
+      rhythmGroups.forEach((entries, gLabel) => {
+        const optGrp = document.createElement('optgroup');
+        optGrp.label = gLabel;
+        entries.forEach(([key, def]) => {
+          const opt = document.createElement('option');
+          opt.value = key;
+          opt.textContent = def.name;
+          optGrp.appendChild(opt);
+        });
+        selectRhythm.appendChild(optGrp);
       });
 
       const selectMotion = document.getElementById('select-motion');
@@ -5098,7 +5289,11 @@
         syn.rhythmPresetKey = key;
         const oneTurn = adaptPatternToLength(preset.pattern, syn.baseSteps);
         syn.rhythmPattern = resizeArrayByLoopLength(oneTurn, syn.rhythmSteps, 0);
-        syn.stepNotes = new Array(syn.rhythmSteps).fill(null);
+        syn.stepNotes = this._resolvePresetStepNotes(
+          preset,
+          syn.baseSteps,
+          syn.rhythmSteps
+        );
 
         if (this.isEditingLive()) {
           this.targets = this.targets.filter(

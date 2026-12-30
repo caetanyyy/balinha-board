@@ -82,8 +82,11 @@
         { id: 'house_piano_riff', name: 'Piano Italo Brilhante', defaultEcho: 0.26 },
         { id: 'house_organ', name: 'Órgão M1 / UK Garage', defaultEcho: 0.18 },
         { id: 'rhodes_ep', name: 'Rhodes Deep House (E.Piano)', defaultEcho: 0.38 },
+        { id: 'clavinet_funk', name: 'Clavinet Funky (Disco 70s)', defaultEcho: 0.18 },
         { id: 'club_pizz', name: 'Pizzicato Club 90s (Insomnia)', defaultEcho: 0.54 },
         { id: 'rave_supersaw', name: 'SuperSaw Anthem (Rave/Trance)', defaultEcho: 0.44 },
+        { id: 'hoover_rave', name: 'Hoover Rave (Alpha Juno)', defaultEcho: 0.32 },
+        { id: 'sync_lead', name: 'Sync Lead (Electro / Daft)', defaultEcho: 0.28 },
         { id: 'analog_brass', name: 'Brass French House (Prophet)', defaultEcho: 0.28 },
         { id: 'balearic_mallet', name: 'Marimba / Steel Drum (Ibiza)', defaultEcho: 0.34 },
       ],
@@ -93,6 +96,9 @@
       items: [
         { id: 'acid_303', name: 'Acid TB-303 (Saw Squelch)', defaultEcho: 0.28 },
         { id: 'acid_square', name: 'Acid 303 Hollow (Square)', defaultEcho: 0.32 },
+        { id: 'donk_bass', name: 'Donk Bass (UK Bassline FM)', defaultEcho: 0.12 },
+        { id: 'moog_funk', name: 'Moog Funk Bass (Synth-Pop)', defaultEcho: 0.14 },
+        { id: 'sub_pluck', name: 'Sub Pluck (Deep / Afro House)', defaultEcho: 0.16 },
         { id: 'sub_808', name: 'Sub Bass 808 Naval', defaultEcho: 0.05 },
         { id: 'reese_bass', name: 'Reese Bass (Analógico)', defaultEcho: 0.12 },
         { id: 'wobble_bass', name: 'Wobble Bass (UKG / LFO)', defaultEcho: 0.10 },
@@ -100,16 +106,20 @@
       ],
     },
     {
-      group: 'Dub & Pads Espaciais',
+      group: 'Dub, Cordas & Pads Espaciais',
       items: [
         { id: 'dub_chord', name: 'Dub Techno Stab (Tape Echo)', defaultEcho: 0.62 },
         { id: 'dub_pad', name: 'Pad de Dub Profundo', defaultEcho: 0.58 },
+        { id: 'solina_strings', name: 'Strings 90s (Solina / Detroit)', defaultEcho: 0.46 },
+        { id: 'choir_pad', name: 'Choir / Vox Pad (32-Bit Ahh)', defaultEcho: 0.52 },
         { id: 'rose_pad', name: 'Pad Sideral 32-Bit', defaultEcho: 0.42 },
       ],
     },
     {
-      group: 'Consoles 16-Bit & Cristais',
+      group: 'Kawaii, Consoles 16-Bit & Cristais',
       items: [
+        { id: 'kawaii_whistle', name: 'Whistle Kawaii (Doce / Glide)', defaultEcho: 0.34 },
+        { id: 'music_box', name: 'Caixinha de Música / Celesta', defaultEcho: 0.38 },
         { id: 'fm_bell', name: 'Sino FM 16-Bit', defaultEcho: 0.22 },
         { id: 'chip_pulse', name: 'Chiptune Pulse (NES/GB)', defaultEcho: 0.18 },
         { id: 'super_pluck', name: 'Pluck Koto / SNES', defaultEcho: 0.30 },
@@ -363,28 +373,37 @@
     }
 
     // ========================================================================
-    // DRUM MACHINE: PRÉ-RENDERIZAÇÃO OFFLINE ("BAKE") + SÍNTESE LEVE
+    // DRUM MACHINE: 8 KITS COMPLETOS COM PRÉ-RENDERIZAÇÃO OFFLINE ("BAKE")
+    // Kits: '909' | '808' | '16bit' | 'linn80s' | 'jungle' | 'lofi' | 'baile' | 'kawaii'
     // ========================================================================
-    _renderDrumPieceOnContext(targetCtx, noiseBuf, kit, piece, velocity = 1.0) {
-      const now = 0;
-      const out = targetCtx.destination;
+    _renderDrumPieceOnContext(
+      targetCtx,
+      noiseBuf,
+      kit,
+      piece,
+      velocity = 1.0,
+      startAt = 0,
+      destNode = null
+    ) {
+      const now = startAt;
+      const out = destNode || targetCtx.destination;
 
-      const triggerClick = (centerFreq, q, peakGain) => {
+      const triggerClick = (centerFreq, q, peakGain, durSec = 0.025) => {
         if (!noiseBuf) return;
         const src = targetCtx.createBufferSource();
         src.buffer = noiseBuf;
         const bp = targetCtx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(Math.min(8000, centerFreq), now);
+        bp.frequency.setValueAtTime(Math.min(8500, centerFreq), now);
         bp.Q.setValueAtTime(q, now);
         const g = targetCtx.createGain();
         g.gain.setValueAtTime(peakGain, now);
-        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + durSec);
         src.connect(bp);
         bp.connect(g);
         g.connect(out);
         src.start(now);
-        src.stop(now + 0.032);
+        src.stop(now + durSec + 0.01);
       };
 
       if (piece === 'kick') {
@@ -420,6 +439,112 @@
           env.connect(out);
           osc.start(now);
           osc.stop(now + 0.52);
+        } else if (kit === 'linn80s') {
+          const osc = targetCtx.createOscillator();
+          const shaper = targetCtx.createWaveShaper();
+          const env = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(175, now);
+          osc.frequency.exponentialRampToValueAtTime(58, now + 0.038);
+          osc.frequency.exponentialRampToValueAtTime(47, now + 0.22);
+          shaper.curve = this.warmDriveCurve;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.48 * velocity, now + 0.002);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(shaper);
+          shaper.connect(env);
+          env.connect(out);
+          triggerClick(2100, 1.8, 0.18 * velocity, 0.018);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        } else if (kit === 'jungle') {
+          const osc = targetCtx.createOscillator();
+          const shaper = targetCtx.createWaveShaper();
+          const env = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(245, now);
+          osc.frequency.exponentialRampToValueAtTime(66, now + 0.026);
+          osc.frequency.exponentialRampToValueAtTime(52, now + 0.15);
+          shaper.curve = this.warmDriveCurve;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.46 * velocity, now + 0.002);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+          osc.connect(shaper);
+          shaper.connect(env);
+          env.connect(out);
+          triggerClick(3100, 1.4, 0.20 * velocity, 0.016);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        } else if (kit === 'lofi') {
+          const osc = targetCtx.createOscillator();
+          const lp = targetCtx.createBiquadFilter();
+          const env = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(118, now);
+          osc.frequency.exponentialRampToValueAtTime(46, now + 0.048);
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(340, now);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.48 * velocity, now + 0.006);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+          osc.connect(lp);
+          lp.connect(env);
+          env.connect(out);
+          triggerClick(520, 1.2, 0.11 * velocity, 0.028);
+          osc.start(now);
+          osc.stop(now + 0.29);
+        } else if (kit === 'baile') {
+          const osc = targetCtx.createOscillator();
+          const throat = targetCtx.createOscillator();
+          const shaper = targetCtx.createWaveShaper();
+          const env = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(165, now);
+          osc.frequency.exponentialRampToValueAtTime(48, now + 0.040);
+          osc.frequency.exponentialRampToValueAtTime(41, now + 0.44);
+          throat.type = 'triangle';
+          throat.frequency.setValueAtTime(290, now);
+          throat.frequency.exponentialRampToValueAtTime(92, now + 0.055);
+          const thGain = targetCtx.createGain();
+          thGain.gain.setValueAtTime(0.22 * velocity, now);
+          thGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+          shaper.curve = this.warmDriveCurve;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.50 * velocity, now + 0.003);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+          osc.connect(shaper);
+          shaper.connect(env);
+          throat.connect(thGain);
+          thGain.connect(out);
+          env.connect(out);
+          osc.start(now);
+          throat.start(now);
+          osc.stop(now + 0.48);
+          throat.stop(now + 0.085);
+        } else if (kit === 'kawaii') {
+          const osc = targetCtx.createOscillator();
+          const pop = targetCtx.createOscillator();
+          const env = targetCtx.createGain();
+          const popEnv = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(64, now + 0.042);
+          pop.type = 'triangle';
+          pop.frequency.setValueAtTime(760, now);
+          pop.frequency.exponentialRampToValueAtTime(240, now + 0.028);
+          popEnv.gain.setValueAtTime(0.16 * velocity, now);
+          popEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.45 * velocity, now + 0.003);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.connect(env);
+          env.connect(out);
+          pop.connect(popEnv);
+          popEnv.connect(out);
+          osc.start(now);
+          pop.start(now);
+          osc.stop(now + 0.24);
+          pop.stop(now + 0.04);
         } else {
           const osc = targetCtx.createOscillator();
           const env = targetCtx.createGain();
@@ -438,6 +563,137 @@
       }
 
       if (piece === 'snare') {
+        if (kit === 'linn80s') {
+          [190, 315].forEach((f, idx) => {
+            const osc = targetCtx.createOscillator();
+            const g = targetCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f * 1.4, now);
+            osc.frequency.exponentialRampToValueAtTime(f, now + 0.03);
+            g.gain.setValueAtTime((idx === 0 ? 0.24 : 0.14) * velocity, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+            osc.connect(g);
+            g.connect(out);
+            osc.start(now);
+            osc.stop(now + 0.13);
+          });
+          if (noiseBuf) {
+            const src = targetCtx.createBufferSource();
+            src.buffer = noiseBuf;
+            const bp = targetCtx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(2200, now);
+            bp.Q.setValueAtTime(0.75, now);
+            const nEnv = targetCtx.createGain();
+            nEnv.gain.setValueAtTime(0.26 * velocity, now);
+            nEnv.gain.setValueAtTime(0.19 * velocity, now + 0.14);
+            nEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+            src.connect(bp);
+            bp.connect(nEnv);
+            nEnv.connect(out);
+            src.start(now);
+            src.stop(now + 0.24);
+          }
+          return;
+        }
+
+        if (kit === 'jungle') {
+          [245, 420].forEach((f, idx) => {
+            const osc = targetCtx.createOscillator();
+            const g = targetCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f * 1.45, now);
+            osc.frequency.exponentialRampToValueAtTime(f, now + 0.024);
+            g.gain.setValueAtTime((idx === 0 ? 0.22 : 0.16) * velocity, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+            osc.connect(g);
+            g.connect(out);
+            osc.start(now);
+            osc.stop(now + 0.095);
+          });
+          if (noiseBuf) {
+            const src = targetCtx.createBufferSource();
+            src.buffer = noiseBuf;
+            const hp = targetCtx.createBiquadFilter();
+            hp.type = 'highpass';
+            hp.frequency.setValueAtTime(1750, now);
+            const nEnv = targetCtx.createGain();
+            nEnv.gain.setValueAtTime(0.28 * velocity, now);
+            nEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            src.connect(hp);
+            hp.connect(nEnv);
+            nEnv.connect(out);
+            src.start(now);
+            src.stop(now + 0.145);
+          }
+          return;
+        }
+
+        if (kit === 'lofi') {
+          const osc = targetCtx.createOscillator();
+          const g = targetCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(210, now);
+          osc.frequency.exponentialRampToValueAtTime(155, now + 0.03);
+          g.gain.setValueAtTime(0.22 * velocity, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+          osc.connect(g);
+          g.connect(out);
+          osc.start(now);
+          osc.stop(now + 0.095);
+          if (noiseBuf) {
+            const src = targetCtx.createBufferSource();
+            src.buffer = noiseBuf;
+            const bp = targetCtx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(1650, now);
+            bp.Q.setValueAtTime(1.1, now);
+            const nEnv = targetCtx.createGain();
+            nEnv.gain.setValueAtTime(0.22 * velocity, now);
+            nEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+            src.connect(bp);
+            bp.connect(nEnv);
+            nEnv.connect(out);
+            src.start(now);
+            src.stop(now + 0.125);
+          }
+          return;
+        }
+
+        if (kit === 'baile') {
+          [235, 395].forEach((f, idx) => {
+            const osc = targetCtx.createOscillator();
+            const g = targetCtx.createGain();
+            osc.type = idx === 0 ? 'triangle' : 'square';
+            osc.frequency.setValueAtTime(f * 1.3, now);
+            osc.frequency.exponentialRampToValueAtTime(f, now + 0.025);
+            g.gain.setValueAtTime((idx === 0 ? 0.22 : 0.10) * velocity, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            osc.connect(g);
+            g.connect(out);
+            osc.start(now);
+            osc.stop(now + 0.10);
+          });
+          triggerClick(2450, 1.3, 0.28 * velocity, 0.095);
+          return;
+        }
+
+        if (kit === 'kawaii') {
+          const osc = targetCtx.createOscillator();
+          const g = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+          g.gain.setValueAtTime(0.20 * velocity, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+          osc.connect(g);
+          g.connect(out);
+          osc.start(now);
+          osc.stop(now + 0.085);
+          triggerClick(4800, 1.8, 0.22 * velocity, 0.08);
+          return;
+        }
+
         const is909 = kit === '909';
         const is16 = kit === '16bit';
         [is909 ? 185 : 175, is909 ? 330 : 295].forEach((f, idx) => {
@@ -477,15 +733,58 @@
       }
 
       if (piece === 'clap') {
+        if (kit === 'kawaii') {
+          const osc = targetCtx.createOscillator();
+          const env = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(460, now);
+          osc.frequency.exponentialRampToValueAtTime(1480, now + 0.055);
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.26 * velocity, now + 0.008);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+          osc.connect(env);
+          env.connect(out);
+          osc.start(now);
+          osc.stop(now + 0.085);
+          return;
+        }
+
+        if (kit === 'lofi') {
+          const osc = targetCtx.createOscillator();
+          const oEnv = targetCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(2150, now);
+          osc.frequency.exponentialRampToValueAtTime(1050, now + 0.022);
+          oEnv.gain.setValueAtTime(0.22 * velocity, now);
+          oEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+          osc.connect(oEnv);
+          oEnv.connect(out);
+          osc.start(now);
+          osc.stop(now + 0.04);
+          triggerClick(2300, 3.8, 0.20 * velocity, 0.045);
+          return;
+        }
+
         if (!noiseBuf) return;
         const src = targetCtx.createBufferSource();
         src.buffer = noiseBuf;
         const bp = targetCtx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(kit === '808' ? 1150 : 1350, now);
-        bp.Q.setValueAtTime(kit === '16bit' ? 2.8 : 1.7, now);
+        const clapFreq =
+          kit === '808'
+            ? 1150
+            : kit === 'linn80s'
+            ? 1020
+            : kit === 'jungle'
+            ? 1850
+            : kit === 'baile'
+            ? 1520
+            : 1350;
+        bp.frequency.setValueAtTime(clapFreq, now);
+        bp.Q.setValueAtTime(kit === '16bit' ? 2.8 : kit === 'jungle' ? 2.2 : 1.6, now);
         const env = targetCtx.createGain();
         const peak = 0.28 * velocity;
+        const tailDur = kit === 'jungle' ? 0.11 : kit === 'baile' ? 0.14 : 0.21;
         env.gain.setValueAtTime(peak, now);
         env.gain.exponentialRampToValueAtTime(0.03, now + 0.010);
         env.gain.setValueAtTime(peak * 0.9, now + 0.011);
@@ -493,56 +792,120 @@
         env.gain.setValueAtTime(peak * 0.85, now + 0.022);
         env.gain.exponentialRampToValueAtTime(0.04, now + 0.033);
         env.gain.setValueAtTime(peak * 0.75, now + 0.034);
-        env.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+        env.gain.exponentialRampToValueAtTime(0.001, now + tailDur);
         src.connect(bp);
         bp.connect(env);
         env.connect(out);
         src.start(now);
-        src.stop(now + 0.23);
+        src.stop(now + tailDur + 0.02);
         return;
       }
 
       if (piece === 'rim') {
+        if (kit === 'baile') {
+          const osc = targetCtx.createOscillator();
+          const env = targetCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(670, now);
+          osc.frequency.exponentialRampToValueAtTime(565, now + 0.055);
+          env.gain.setValueAtTime(0.28 * velocity, now);
+          env.gain.exponentialRampToValueAtTime(0.001, now + 0.072);
+          osc.connect(env);
+          env.connect(out);
+          triggerClick(2900, 2.5, 0.18 * velocity, 0.02);
+          osc.start(now);
+          osc.stop(now + 0.08);
+          return;
+        }
+
+        if (kit === 'kawaii') {
+          [1760, 3520].forEach((f, idx) => {
+            const osc = targetCtx.createOscillator();
+            const env = targetCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now);
+            env.gain.setValueAtTime((idx === 0 ? 0.18 : 0.08) * velocity, now);
+            env.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+            osc.connect(env);
+            env.connect(out);
+            osc.start(now);
+            osc.stop(now + 0.082);
+          });
+          return;
+        }
+
         const osc1 = targetCtx.createOscillator();
         const osc2 = targetCtx.createOscillator();
         const bp = targetCtx.createBiquadFilter();
         const env = targetCtx.createGain();
         osc1.type = 'triangle';
-        osc2.type = 'square';
-        osc1.frequency.setValueAtTime(kit === '808' ? 1750 : 1580, now);
-        osc2.frequency.setValueAtTime(kit === '808' ? 520 : 480, now);
+        osc2.type = kit === 'lofi' ? 'sine' : 'square';
+        const f1 =
+          kit === '808' ? 1750 : kit === 'jungle' ? 2250 : kit === 'lofi' ? 1180 : 1580;
+        const f2 =
+          kit === '808' ? 520 : kit === 'jungle' ? 1120 : kit === 'lofi' ? 680 : 480;
+        osc1.frequency.setValueAtTime(f1, now);
+        osc2.frequency.setValueAtTime(f2, now);
         bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1600, now);
+        bp.frequency.setValueAtTime(kit === 'lofi' ? 1050 : 1650, now);
         bp.Q.setValueAtTime(3.2, now);
         env.gain.setValueAtTime(0.24 * velocity, now);
-        env.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
+        env.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
         osc1.connect(bp);
         osc2.connect(bp);
         bp.connect(env);
         env.connect(out);
         osc1.start(now);
         osc2.start(now);
-        osc1.stop(now + 0.05);
-        osc2.stop(now + 0.05);
+        osc1.stop(now + 0.055);
+        osc2.stop(now + 0.055);
         return;
       }
 
       if (piece === 'ch' || piece === 'oh') {
         const isOpen = piece === 'oh';
-        const dur = isOpen ? (kit === '909' ? 0.27 : 0.23) : kit === '16bit' ? 0.038 : 0.052;
-        const hp = targetCtx.createBiquadFilter();
+        const dur = isOpen
+          ? kit === 'lofi'
+            ? 0.16
+            : kit === 'kawaii'
+            ? 0.18
+            : kit === '909'
+            ? 0.27
+            : 0.23
+          : kit === '16bit' || kit === 'kawaii'
+          ? 0.036
+          : 0.052;
+        const filt = targetCtx.createBiquadFilter();
         const env = targetCtx.createGain();
-        hp.type = 'highpass';
-        hp.frequency.setValueAtTime(kit === '909' ? 6800 : 7600, now);
-        const metalLevel = kit === '16bit' ? 0.03 : 0.05;
+        if (kit === 'lofi') {
+          filt.type = 'bandpass';
+          filt.frequency.setValueAtTime(4600, now);
+          filt.Q.setValueAtTime(1.1, now);
+        } else {
+          filt.type = 'highpass';
+          filt.frequency.setValueAtTime(
+            kit === 'jungle'
+              ? 5400
+              : kit === 'linn80s'
+              ? 6000
+              : kit === '909'
+              ? 6800
+              : 7600,
+            now
+          );
+        }
+        const metalLevel =
+          kit === 'lofi' ? 0.015 : kit === '16bit' || kit === 'kawaii' ? 0.028 : 0.048;
+        const ratioMult =
+          kit === 'kawaii' ? 1.35 : kit === 'jungle' ? 0.92 : kit === '909' ? 1.08 : 1.0;
         CYMBAL_RATIOS.forEach((f) => {
           const sq = targetCtx.createOscillator();
           const g = targetCtx.createGain();
-          sq.type = 'square';
-          sq.frequency.setValueAtTime(f * (kit === '909' ? 1.08 : 1.0), now);
+          sq.type = kit === 'kawaii' ? 'triangle' : 'square';
+          sq.frequency.setValueAtTime(Math.min(11500, f * ratioMult), now);
           g.gain.setValueAtTime(metalLevel, now);
           sq.connect(g);
-          g.connect(hp);
+          g.connect(filt);
           sq.start(now);
           sq.stop(now + dur + 0.015);
         });
@@ -552,7 +915,7 @@
           const nGain = targetCtx.createGain();
           nGain.gain.setValueAtTime(isOpen ? 0.22 : 0.17, now);
           nSrc.connect(nGain);
-          nGain.connect(hp);
+          nGain.connect(filt);
           nSrc.start(now);
           nSrc.stop(now + dur + 0.015);
         }
@@ -560,7 +923,7 @@
         env.gain.setValueAtTime(0.001, now);
         env.gain.linearRampToValueAtTime(peak, now + 0.002);
         env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-        hp.connect(env);
+        filt.connect(env);
         env.connect(out);
       }
     }
@@ -572,7 +935,7 @@
 
       this.bakingKits.add(kit);
       const sr = this.isMobile ? 24000 : this.ctx.sampleRate || 44100;
-      const durations = { kick: 0.50, snare: 0.22, clap: 0.23, rim: 0.06, ch: 0.07, oh: 0.28 };
+      const durations = { kick: 0.52, snare: 0.26, clap: 0.24, rim: 0.09, ch: 0.07, oh: 0.29 };
       const echoAmounts = { kick: 0, snare: 0.45, clap: 0.65, rim: 0.85, ch: 0.05, oh: 0.20 };
       const kitStore = {};
       this.bakedDrums[kit] = kitStore; // disponibiliza cada peça assim que ela terminar individualmente!
@@ -684,241 +1047,27 @@
         return;
       }
 
-      const out = this.drumBusGain;
-      velocity = effVel;
-
-      const routeDrum = (node, echoAmt = 0) => {
-        node.connect(out);
-        if (sendToDubEcho && echoAmt > 0 && this.delayInput) {
-          const s = this.ctx.createGain();
-          s.gain.setValueAtTime(echoAmt * 0.45, now);
-          node.connect(s);
-          s.connect(this.delayInput);
-        }
-      };
-
-      if (piece === 'kick') {
-        if (kit === '909') {
-          const osc = this.ctx.createOscillator();
-          const shaper = this.ctx.createWaveShaper();
-          const env = this.ctx.createGain();
-
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(195, now);
-          osc.frequency.exponentialRampToValueAtTime(68, now + 0.032);
-          osc.frequency.exponentialRampToValueAtTime(49, now + 0.26);
-
-          shaper.curve = this.warmDriveCurve;
-
-          env.gain.setValueAtTime(0.001, now);
-          env.gain.linearRampToValueAtTime(0.46 * velocity, now + 0.002);
-          env.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
-
-          osc.connect(shaper);
-          shaper.connect(env);
-          routeDrum(env, 0);
-
-          this._triggerTransientClick(now, 2600, 1.5, 0.16 * velocity, out);
-
-          osc.start(now);
-          osc.stop(now + 0.32);
-        } else if (kit === '808') {
-          const osc = this.ctx.createOscillator();
-          const env = this.ctx.createGain();
-
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(145, now);
-          osc.frequency.exponentialRampToValueAtTime(52, now + 0.045);
-          osc.frequency.exponentialRampToValueAtTime(42, now + 0.48);
-
-          env.gain.setValueAtTime(0.001, now);
-          env.gain.linearRampToValueAtTime(0.50 * velocity, now + 0.003);
-          env.gain.exponentialRampToValueAtTime(0.001, now + 0.50);
-
-          osc.connect(env);
-          routeDrum(env, 0);
-
-          osc.start(now);
-          osc.stop(now + 0.52);
-        } else {
-          const osc = this.ctx.createOscillator();
-          const env = this.ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(220, now);
-          osc.frequency.exponentialRampToValueAtTime(48, now + 0.09);
-
-          env.gain.setValueAtTime(0.44 * velocity, now);
-          env.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-
-          osc.connect(env);
-          routeDrum(env, 0);
-          this._triggerTransientClick(now, 1800, 2.0, 0.14 * velocity, out);
-          osc.start(now);
-          osc.stop(now + 0.20);
-        }
-        return;
+      // Fallback instantâneo nos primeiros milissegundos enquanto o bake em segundo plano conclui:
+      const echoAmounts = { kick: 0, snare: 0.45, clap: 0.65, rim: 0.85, ch: 0.05, oh: 0.20 };
+      const fbBus = this.ctx.createGain();
+      fbBus.gain.setValueAtTime(1.0, now);
+      fbBus.connect(this.drumBusGain);
+      const echoAmt = echoAmounts[piece] || 0;
+      if (sendToDubEcho && echoAmt > 0 && this.delayInput) {
+        const s = this.ctx.createGain();
+        s.gain.setValueAtTime(echoAmt * 0.45, now);
+        fbBus.connect(s);
+        s.connect(this.delayInput);
       }
-
-      if (piece === 'snare') {
-        const is909 = kit === '909';
-        const is16 = kit === '16bit';
-
-        [is909 ? 185 : 175, is909 ? 330 : 295].forEach((f, idx) => {
-          const osc = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          osc.type = is16 ? 'square' : 'triangle';
-          osc.frequency.setValueAtTime(f * 1.35, now);
-          osc.frequency.exponentialRampToValueAtTime(f, now + 0.035);
-
-          g.gain.setValueAtTime((idx === 0 ? 0.20 : 0.12) * velocity, now);
-          g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-          osc.connect(g);
-          routeDrum(g, 0.25);
-          osc.start(now);
-          osc.stop(now + 0.12);
-        });
-
-        if (this.noiseBuffer) {
-          const src = this.ctx.createBufferSource();
-          src.buffer = this.noiseBuffer;
-          const hp = this.ctx.createBiquadFilter();
-          hp.type = 'highpass';
-          hp.frequency.setValueAtTime(is909 ? 1400 : 1900, now);
-
-          const lp = this.ctx.createBiquadFilter();
-          lp.type = 'lowpass';
-          lp.frequency.setValueAtTime(is16 ? 5500 : 8500, now);
-
-          const nEnv = this.ctx.createGain();
-          const snDur = is909 ? 0.20 : 0.15;
-          nEnv.gain.setValueAtTime(0.24 * velocity, now);
-          nEnv.gain.exponentialRampToValueAtTime(0.001, now + snDur);
-
-          src.connect(hp);
-          hp.connect(lp);
-          lp.connect(nEnv);
-          routeDrum(nEnv, 0.55);
-          src.start(now);
-          src.stop(now + snDur + 0.02);
-        }
-        return;
+      if (piece === 'oh') {
+        this.lastOpenHatEnv = fbBus;
       }
-
-      if (piece === 'clap') {
-        if (!this.noiseBuffer) return;
-        const src = this.ctx.createBufferSource();
-        src.buffer = this.noiseBuffer;
-
-        const bp = this.ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(kit === '808' ? 1150 : 1350, now);
-        bp.Q.setValueAtTime(kit === '16bit' ? 2.8 : 1.7, now);
-
-        const env = this.ctx.createGain();
-        const peak = 0.28 * velocity;
-        env.gain.setValueAtTime(0.001, now);
-        env.gain.setValueAtTime(peak, now);
-        env.gain.exponentialRampToValueAtTime(0.03, now + 0.010);
-        env.gain.setValueAtTime(peak * 0.9, now + 0.011);
-        env.gain.exponentialRampToValueAtTime(0.03, now + 0.021);
-        env.gain.setValueAtTime(peak * 0.85, now + 0.022);
-        env.gain.exponentialRampToValueAtTime(0.04, now + 0.033);
-        env.gain.setValueAtTime(peak * 0.75, now + 0.034);
-        env.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-
-        src.connect(bp);
-        bp.connect(env);
-        routeDrum(env, 0.65);
-
-        src.start(now);
-        src.stop(now + 0.23);
-        return;
-      }
-
-      if (piece === 'rim') {
-        const osc1 = this.ctx.createOscillator();
-        const osc2 = this.ctx.createOscillator();
-        const bp = this.ctx.createBiquadFilter();
-        const env = this.ctx.createGain();
-
-        osc1.type = 'triangle';
-        osc2.type = 'square';
-        osc1.frequency.setValueAtTime(kit === '808' ? 1750 : 1580, now);
-        osc2.frequency.setValueAtTime(kit === '808' ? 520 : 480, now);
-
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1600, now);
-        bp.Q.setValueAtTime(3.2, now);
-
-        env.gain.setValueAtTime(0.24 * velocity, now);
-        env.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
-
-        osc1.connect(bp);
-        osc2.connect(bp);
-        bp.connect(env);
-        routeDrum(env, 0.85);
-
-        osc1.start(now);
-        osc2.start(now);
-        osc1.stop(now + 0.05);
-        osc2.stop(now + 0.05);
-        return;
-      }
-
-      if (piece === 'ch' || piece === 'oh') {
-        const isOpen = piece === 'oh';
-        if (!isOpen && this.lastOpenHatEnv) {
-          try {
-            this.lastOpenHatEnv.gain.cancelScheduledValues(now);
-            this.lastOpenHatEnv.gain.setTargetAtTime(0.0001, now, 0.008);
-          } catch (_) {}
-          this.lastOpenHatEnv = null;
-        }
-
-        const dur = isOpen ? (kit === '909' ? 0.27 : 0.23) : kit === '16bit' ? 0.038 : 0.052;
-        const mixBus = this.ctx.createGain();
-        const hp = this.ctx.createBiquadFilter();
-        const env = this.ctx.createGain();
-
-        hp.type = 'highpass';
-        hp.frequency.setValueAtTime(kit === '909' ? 6800 : 7600, now);
-
-        const metalLevel = kit === '16bit' ? 0.03 : 0.05;
-        CYMBAL_RATIOS.forEach((f) => {
-          const sq = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          sq.type = 'square';
-          sq.frequency.setValueAtTime(f * (kit === '909' ? 1.08 : 1.0), now);
-          g.gain.setValueAtTime(metalLevel, now);
-          sq.connect(g);
-          g.connect(hp);
-          sq.start(now);
-          sq.stop(now + dur + 0.015);
-        });
-
-        if (this.noiseBuffer) {
-          const nSrc = this.ctx.createBufferSource();
-          nSrc.buffer = this.noiseBuffer;
-          const nGain = this.ctx.createGain();
-          nGain.gain.setValueAtTime(isOpen ? 0.22 : 0.17, now);
-          nSrc.connect(nGain);
-          nGain.connect(hp);
-          nSrc.start(now);
-          nSrc.stop(now + dur + 0.015);
-        }
-
-        const peak = (isOpen ? 0.22 : 0.16) * velocity;
-        env.gain.setValueAtTime(0.001, now);
-        env.gain.linearRampToValueAtTime(peak, now + 0.002);
-        env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-
-        hp.connect(env);
-        env.connect(mixBus);
-        if (isOpen) {
-          this.lastOpenHatEnv = env;
-        }
-        routeDrum(mixBus, isOpen ? 0.20 : 0.05);
-      }
+      this._renderDrumPieceOnContext(this.ctx, this.noiseBuffer, kit, piece, effVel, now, fbBus);
+      setTimeout(() => {
+        try {
+          fbBus.disconnect();
+        } catch (_) {}
+      }, 650);
     }
 
     // ========================================================================
@@ -928,28 +1077,39 @@
       switch (timbre) {
         case 'dub_pad':
           return 1.56;
+        case 'choir_pad':
+        case 'solina_strings':
+          return 1.24;
         case 'rose_pad':
           return 1.04;
         case 'rhodes_ep':
           return 0.96;
+        case 'music_box':
         case 'crystal_harp':
           return 0.78;
         case 'reese_bass':
         case 'fm_bell':
+        case 'kawaii_whistle':
           return 0.68;
         case 'analog_brass':
         case 'sub_808':
+        case 'hoover_rave':
           return 0.62;
         case 'house_piano_chord':
         case 'house_piano_riff':
         case 'wobble_bass':
         case 'super_pluck':
+        case 'sync_lead':
+        case 'moog_funk':
           return 0.54;
         case 'rave_supersaw':
         case 'balearic_mallet':
         case 'fm_slap_bass':
         case 'chip_pulse':
         case 'dub_chord':
+        case 'clavinet_funk':
+        case 'sub_pluck':
+        case 'donk_bass':
           return 0.46;
         default:
           return 0.38;
@@ -1019,7 +1179,8 @@
             samples.push({ freq: rf, buffer: renderedBuf });
             remaining--;
             if (remaining <= 0) {
-              if (this.bakedSynths.size >= 8) {
+              const maxBanks = this.isMobile ? 8 : 14;
+              if (this.bakedSynths.size >= maxBanks) {
                 const oldestKey = this.bakedSynths.keys().next().value;
                 if (oldestKey) this.bakedSynths.delete(oldestKey);
               }
@@ -1344,6 +1505,8 @@
         'analog_brass',
         'dub_chord',
         'dub_pad',
+        'solina_strings',
+        'choir_pad',
       ]);
 
       if (nativePolyTimbres.has(timbre) || !isChord) {
@@ -2162,6 +2325,406 @@
             0.3,
             'sine'
           );
+          break;
+        }
+
+        case 'hoover_rave': {
+          const baseF = this._toMidRegister(freq);
+          const filter = this.ctx.createBiquadFilter();
+          const shaper = this.ctx.createWaveShaper();
+          const env = this.ctx.createGain();
+
+          filter.type = 'lowpass';
+          filter.Q.setValueAtTime(3.2, now);
+          filter.frequency.setValueAtTime(Math.min(7200, baseF * 10 * cutMod), now);
+          filter.frequency.exponentialRampToValueAtTime(
+            Math.max(280, baseF * 2.8 * cutMod),
+            now + 0.52
+          );
+          shaper.curve = this.warmDriveCurve;
+
+          const dur = 0.56;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.16, now + 0.018);
+          env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          [-18, 0, 18].forEach((cents, idx) => {
+            const osc = this.ctx.createOscillator();
+            osc.type = idx === 1 ? 'square' : 'sawtooth';
+            const mult = idx === 1 ? 0.5 : 1.0;
+            osc.frequency.setValueAtTime(baseF * mult * 0.78, now);
+            osc.frequency.exponentialRampToValueAtTime(baseF * mult * 1.07, now + 0.075);
+            osc.frequency.exponentialRampToValueAtTime(baseF * mult, now + 0.21);
+            osc.detune.setValueAtTime(cents, now);
+            osc.connect(filter);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          });
+
+          filter.connect(shaper);
+          shaper.connect(env);
+          connectOut(env, 0.85, dur);
+          break;
+        }
+
+        case 'sync_lead': {
+          const baseF = this._toMidRegister(freq);
+          const saw = this.ctx.createOscillator();
+          const syncOsc = this.ctx.createOscillator();
+          const bp = this.ctx.createBiquadFilter();
+          const shaper = this.ctx.createWaveShaper();
+          const env = this.ctx.createGain();
+
+          saw.type = 'sawtooth';
+          saw.frequency.setValueAtTime(baseF, now);
+
+          syncOsc.type = 'sawtooth';
+          syncOsc.frequency.setValueAtTime(Math.min(7500, baseF * 4.2 * cutMod), now);
+          syncOsc.frequency.exponentialRampToValueAtTime(baseF * 1.98, now + 0.22);
+
+          bp.type = 'lowpass';
+          bp.Q.setValueAtTime(5.5, now);
+          bp.frequency.setValueAtTime(Math.min(8000, baseF * 9.5 * cutMod), now);
+          bp.frequency.exponentialRampToValueAtTime(
+            Math.max(350, baseF * 2.5 * cutMod),
+            now + 0.35
+          );
+          shaper.curve = this.acidDriveCurve;
+
+          const dur = 0.48;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.14, now + 0.006);
+          env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          saw.connect(bp);
+          syncOsc.connect(bp);
+          bp.connect(shaper);
+          shaper.connect(env);
+          connectOut(env, 0.75, dur);
+
+          saw.start(now);
+          syncOsc.start(now);
+          saw.stop(now + dur + 0.02);
+          syncOsc.stop(now + dur + 0.02);
+          break;
+        }
+
+        case 'kawaii_whistle': {
+          const osc = this.ctx.createOscillator();
+          const tri = this.ctx.createOscillator();
+          const vib = this.ctx.createOscillator();
+          const vibGain = this.ctx.createGain();
+          const env = this.ctx.createGain();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq * 0.93, now);
+          osc.frequency.exponentialRampToValueAtTime(freq, now + 0.032);
+
+          tri.type = 'triangle';
+          tri.frequency.setValueAtTime(freq * 2, now);
+          const triMix = this.ctx.createGain();
+          triMix.gain.setValueAtTime(0.12 * cutMod, now);
+
+          vib.type = 'sine';
+          vib.frequency.setValueAtTime(6.2, now);
+          vibGain.gain.setValueAtTime(0.001, now);
+          vibGain.gain.linearRampToValueAtTime(freq * 0.016, now + 0.14);
+          vib.connect(vibGain);
+          vibGain.connect(osc.frequency);
+
+          const dur = 0.62;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.18, now + 0.02);
+          env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          osc.connect(env);
+          tri.connect(triMix);
+          triMix.connect(env);
+          connectOut(env, 0.85, dur);
+
+          osc.start(now);
+          tri.start(now);
+          vib.start(now);
+          const stopAt = now + dur + 0.02;
+          osc.stop(stopAt);
+          tri.stop(stopAt);
+          vib.stop(stopAt);
+          break;
+        }
+
+        case 'solina_strings': {
+          const factor = voices[0] > 1800 ? 0.5 : 1.0;
+          const filter = this.ctx.createBiquadFilter();
+          const hp = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          hp.type = 'highpass';
+          hp.frequency.setValueAtTime(140, now);
+
+          filter.type = 'lowpass';
+          filter.Q.setValueAtTime(1.8, now);
+          filter.frequency.setValueAtTime(Math.min(6200, 2600 * cutMod), now);
+
+          const dur = 1.18;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(isMultiVoice ? 0.095 : 0.14, now + 0.09);
+          env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+          voices.forEach((vf) => {
+            [-11, 11].forEach((cents) => {
+              const osc = this.ctx.createOscillator();
+              osc.type = 'sawtooth';
+              osc.frequency.setValueAtTime(vf * factor, now);
+              osc.detune.setValueAtTime(cents, now);
+              osc.connect(hp);
+              osc.start(now);
+              osc.stop(now + dur + 0.03);
+            });
+          });
+
+          hp.connect(filter);
+          filter.connect(env);
+          connectOut(env, 1.05, dur);
+          break;
+        }
+
+        case 'choir_pad': {
+          const factor = voices[0] > 1600 ? 0.5 : 1.0;
+          const f1 = this.ctx.createBiquadFilter();
+          const f2 = this.ctx.createBiquadFilter();
+          const bedLp = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          f1.type = 'bandpass';
+          f1.frequency.setValueAtTime(760 * Math.min(1.4, cutMod), now);
+          f1.Q.setValueAtTime(4.2, now);
+
+          f2.type = 'bandpass';
+          f2.frequency.setValueAtTime(1220 * Math.min(1.5, cutMod), now);
+          f2.Q.setValueAtTime(4.8, now);
+
+          bedLp.type = 'lowpass';
+          bedLp.frequency.setValueAtTime(620 * cutMod, now);
+          const bedGain = this.ctx.createGain();
+          bedGain.gain.setValueAtTime(0.45, now);
+
+          const dur = 1.18;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(isMultiVoice ? 0.14 : 0.21, now + 0.11);
+          env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+          voices.forEach((vf, idx) => {
+            const saw = this.ctx.createOscillator();
+            saw.type = 'sawtooth';
+            saw.frequency.setValueAtTime(vf * factor, now);
+            saw.detune.setValueAtTime((idx - 1) * 8, now);
+            saw.connect(f1);
+            saw.connect(f2);
+            saw.connect(bedLp);
+            saw.start(now);
+            saw.stop(now + dur + 0.03);
+          });
+
+          f1.connect(env);
+          f2.connect(env);
+          bedLp.connect(bedGain);
+          bedGain.connect(env);
+          connectOut(env, 1.15, dur);
+          break;
+        }
+
+        case 'donk_bass': {
+          const bassF = this._toBassRegister(freq);
+          const carrier = this.ctx.createOscillator();
+          const mod = this.ctx.createOscillator();
+          const modGain = this.ctx.createGain();
+          const env = this.ctx.createGain();
+
+          carrier.type = 'sine';
+          carrier.frequency.setValueAtTime(bassF * 1.12, now);
+          carrier.frequency.exponentialRampToValueAtTime(bassF, now + 0.018);
+
+          mod.type = 'sine';
+          mod.frequency.setValueAtTime(bassF * 3.0, now);
+
+          modGain.gain.setValueAtTime(bassF * 5.8 * cutMod, now);
+          modGain.gain.exponentialRampToValueAtTime(bassF * 0.08, now + 0.11);
+
+          const dur = 0.38;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.25, now + 0.004);
+          env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          mod.connect(modGain);
+          modGain.connect(carrier.frequency);
+          carrier.connect(env);
+          connectOut(env, 0.25, dur);
+
+          mod.start(now);
+          carrier.start(now);
+          mod.stop(now + dur + 0.02);
+          carrier.stop(now + dur + 0.02);
+          break;
+        }
+
+        case 'moog_funk': {
+          const bassF = this._toBassRegister(freq);
+          const osc1 = this.ctx.createOscillator();
+          const osc2 = this.ctx.createOscillator();
+          const sub = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const shaper = this.ctx.createWaveShaper();
+          const env = this.ctx.createGain();
+
+          osc1.type = 'sawtooth';
+          osc1.frequency.setValueAtTime(bassF, now);
+          osc2.type = 'sawtooth';
+          osc2.frequency.setValueAtTime(bassF, now);
+          osc2.detune.setValueAtTime(8, now);
+          sub.type = 'square';
+          sub.frequency.setValueAtTime(bassF * 0.5, now);
+          const subG = this.ctx.createGain();
+          subG.gain.setValueAtTime(0.42, now);
+
+          filter.type = 'lowpass';
+          filter.Q.setValueAtTime(6.8, now);
+          filter.frequency.setValueAtTime(Math.min(4800, bassF * 11 * cutMod), now);
+          filter.frequency.exponentialRampToValueAtTime(
+            Math.max(120, bassF * 1.9 * cutMod),
+            now + 0.17
+          );
+          shaper.curve = this.warmDriveCurve;
+
+          const dur = 0.48;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.20, now + 0.005);
+          env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          osc1.connect(filter);
+          osc2.connect(filter);
+          sub.connect(subG);
+          subG.connect(filter);
+          filter.connect(shaper);
+          shaper.connect(env);
+          connectOut(env, 0.22, dur);
+
+          osc1.start(now);
+          osc2.start(now);
+          sub.start(now);
+          const stopAt = now + dur + 0.02;
+          osc1.stop(stopAt);
+          osc2.stop(stopAt);
+          sub.stop(stopAt);
+          break;
+        }
+
+        case 'sub_pluck': {
+          const bassF = this._toBassRegister(freq);
+          const body = this.ctx.createOscillator();
+          const wood = this.ctx.createOscillator();
+          const woodEnv = this.ctx.createGain();
+          const env = this.ctx.createGain();
+
+          body.type = 'sine';
+          body.frequency.setValueAtTime(bassF * 1.85, now);
+          body.frequency.exponentialRampToValueAtTime(bassF, now + 0.026);
+
+          wood.type = 'triangle';
+          wood.frequency.setValueAtTime(bassF * 2.92, now);
+          woodEnv.gain.setValueAtTime(0.16 * cutMod, now);
+          woodEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+          const dur = 0.42;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.26, now + 0.004);
+          env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          body.connect(env);
+          wood.connect(woodEnv);
+          woodEnv.connect(env);
+          connectOut(env, 0.28, dur);
+
+          body.start(now);
+          wood.start(now);
+          body.stop(now + dur + 0.02);
+          wood.stop(now + 0.08);
+          break;
+        }
+
+        case 'clavinet_funk': {
+          const midF = this._toMidRegister(freq);
+          const saw = this.ctx.createOscillator();
+          const sq = this.ctx.createOscillator();
+          const hp = this.ctx.createBiquadFilter();
+          const lp = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          saw.type = 'sawtooth';
+          saw.frequency.setValueAtTime(midF, now);
+          sq.type = 'square';
+          sq.frequency.setValueAtTime(midF * 2, now);
+          const sqG = this.ctx.createGain();
+          sqG.gain.setValueAtTime(0.32, now);
+
+          hp.type = 'highpass';
+          hp.frequency.setValueAtTime(Math.max(220, midF * 0.9), now);
+
+          lp.type = 'lowpass';
+          lp.Q.setValueAtTime(4.5, now);
+          lp.frequency.setValueAtTime(Math.min(7500, midF * 12 * cutMod), now);
+          lp.frequency.exponentialRampToValueAtTime(
+            Math.max(450, midF * 2.8 * cutMod),
+            now + 0.16
+          );
+
+          const dur = 0.38;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.18, now + 0.003);
+          env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          saw.connect(hp);
+          sq.connect(sqG);
+          sqG.connect(hp);
+          hp.connect(lp);
+          lp.connect(env);
+          this._triggerTransientClick(now, 3600 * cutMod, 2.5, 0.11, env);
+          connectOut(env, 0.48, dur);
+
+          saw.start(now);
+          sq.start(now);
+          saw.stop(now + dur + 0.02);
+          sq.stop(now + dur + 0.02);
+          break;
+        }
+
+        case 'music_box': {
+          const fundamental = this.ctx.createOscillator();
+          const tine = this.ctx.createOscillator();
+          const tineEnv = this.ctx.createGain();
+          const env = this.ctx.createGain();
+
+          fundamental.type = 'sine';
+          fundamental.frequency.setValueAtTime(freq, now);
+
+          tine.type = 'sine';
+          tine.frequency.setValueAtTime(Math.min(9500, freq * 5.38), now);
+          tineEnv.gain.setValueAtTime(0.09 * cutMod, now);
+          tineEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.045);
+
+          const dur = 0.72;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.19, now + 0.004);
+          env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+          fundamental.connect(env);
+          tine.connect(tineEnv);
+          tineEnv.connect(env);
+          connectOut(env, 0.90, dur);
+
+          fundamental.start(now);
+          tine.start(now);
+          fundamental.stop(now + dur + 0.02);
+          tine.stop(now + 0.06);
           break;
         }
 
