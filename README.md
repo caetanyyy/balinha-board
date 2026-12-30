@@ -1,98 +1,224 @@
-# 🌸🦈 Balinha Board
+# 🍬🌸🦈 Balinha Board
 
-![HTML5 Canvas](https://img.shields.io/badge/HTML5-Canvas_2D-ff4da6?style=flat-square)
-![Web Audio API](https://img.shields.io/badge/Web_Audio_API-Sintetizador_Real--Time-38ccff?style=flat-square)
-![Zero Dependencies](https://img.shields.io/badge/Depend%C3%AAncias-Zero_(Vanilla_JS)-66ffaa?style=flat-square)
-![Estética](https://img.shields.io/badge/Est%C3%A9tica-16--Bit_%2F_CRT_Pink-ffe066?style=flat-square)
+![HTML5 Canvas](https://img.shields.io/badge/HTML5-Canvas_2D_(Pixel_Buffer)-ff4da6?style=flat-square)
+![Web Audio API](https://img.shields.io/badge/Web_Audio_API-31_Synths_%2B_8_Drum_Kits-38ccff?style=flat-square)
+![Live Set](https://img.shields.io/badge/Live_Set-4_Presets_Bar--Synced-66ffaa?style=flat-square)
+![Zero Dependencies](https://img.shields.io/badge/Depend%C3%AAncias-Zero_(Vanilla_JS)-ffe066?style=flat-square)
 ![License](https://img.shields.io/badge/Licen%C3%A7a-MIT-ffb3df?style=flat-square)
 
-**Balinha Board** é um radar naval musical retrô (estética **16-bit / 32-bit cor-de-rosa** com dithering Bayer 4×4) combinado com uma **groovebox radial polifônica** feita 100% em HTML, CSS e JavaScript puro — sem bibliotecas externas e sem arquivos de áudio pré-gravados.
+**Balinha Board** é um radar naval musical retrô em estética **16-bit / 32-bit cor-de-rosa** combinado com uma **groovebox radial polifônica para Live Sets**, construído **100% em HTML5, CSS3 e JavaScript puro (Vanilla JS)** — sem frameworks, sem etapa de build e sem nenhum arquivo `.mp3`/`.wav` externo (todo som e toda arte pixelada são gerados matematicamente pelo código!).
 
-À medida que o feixe radial gira pelo radar, cada alvo detectado se transforma em uma **florzinha em bits** (ou em um **tubarãozinho**), dispara notas ou acordes sintetizados em tempo real na escala musical escolhida e passa a habitar o **Jardim** ou **Aquário** no visor superior.
-
----
-
-## ✨ Funcionalidades
-
-### 📡 Radar Musical & Habitats em Pixel-Art
-- **Órbitas de Escala Musical:** a posição radial no radar corresponde à altura da nota, quantizada automaticamente para escalas como *Pentatônica Menor/Maior*, *Menor Natural*, *Dórica*, *Frígia*, *Lídia*, *Blues*, *Hirajoshi*, *Árabe*, entre outras (ou modo de frequência contínua livre).
-- **2 Temas Visuais Interativos:**
-  - 🌸 **Flores (Jardim das Descobertas):** alvos viram flores pixeladas coloridas que brotam e crescem no jardim acima do radar.
-  - 🦈 **Tubarões (Aquário dos Tubarõezinhos):** alvos viram tubarõezinhos em pixel-art que nadam entre algas e bolhas no aquário superior.
-  - **Limite FIFO Otimizado:** máximo fixo de `10` flores/tubarões no Jardim/Aquário e `12` sprites simultâneas no radar (com duração fixa de `1.0s`), onde os mais antigos abrem espaço suavemente para os novos.
-- **Renderização Retrô Autêntica:** matriz de dithering **Bayer 4×4** em tempo real, scanlines CRT sutis, modo de alvos furtivos e plantio direto de notas clicando no radar.
-
-### 🎹 3 Synths Simultâneos (21 Timbres Web Audio)
-- **3 Abas Independentes (`SYNTH 1`, `SYNTH 2`, `SYNTH 3`):** ligue/desligue cada synth individualmente e combine baixos, acordes e leads na mesma escala global.
-- **21 Timbres Sintetizados em Tempo Real:**
-  - *Clássicos de Pista & House:* House Piano M1, Classic Rhodes, Organ Garage, Chord Stab.
-  - *Acid & Analógicos:* Acid TB-303, Hoover Rave, SuperSaw Lead, Synth Brass.
-  - *Baixos:* Sub 808, Reese Bass, Acid Bass, FM House Bass, Pluck Bass.
-  - *Dub & Atmosféricos:* Dub Chord Delay, Warm Pad, Space Choir, Glass Bell.
-  - *Retrô 16-Bit:* Pulse Chiptune, Harp Bit, Kalimba Pixel, Crystal Marimba.
-- **Controles por Synth:** Volume, Filtro (`Cutoff`) e mandada de **Eco Dub** estéreo.
-
-### 🎼 Sequenciador por Passo, Acordes Diatônicos & Poisson
-- **Tamanho de Compasso Independente:** escolha entre **`4`, `8`, `16` ou `32` passos** separadamente para cada Synth.
-- **Seleção de Nota por Posição do Compasso:**
-  - Escolha qualquer **nota válida da escala selecionada** para fixar em cada passo do compasso.
-  - Alterne cada passo entre **`● NOTA ÚNICA`** e **`◆ ACORDE`** (tríade diatônica de 1º, 3º e 5º graus gerada estritamente dentro da escala ativa).
-  - Mantenha passos em **`AUTO`** para delegar a escolha das notas ao seletor **Melodia das Batidas** (*Sorteio na Escala*, *Onda*, *Arpejo Subindo* ou *Arpejo Descendo*), podendo misturar passos fixos e automáticos no mesmo compasso.
-- **3 Modos de Geração por Synth:**
-  - **Ritmo Fixo:** sequenciador por passos com presets (*House*, *UK Garage 2-Step*, *Acid Line*, *Dub Offbeat*, *Baião*, *Bossa Clave*, *Samba*, *Euclidiano*, etc.).
-  - **Aleatório (`X` rad):** alvos surgem segundo um **Processo de Poisson** com taxa média de 1 alvo a cada `X` radianos.
-  - **Misto:** combina o padrão rítmico fixo com alvos espontâneos em Poisson.
-
-### 🥁 Drum Machine Integrada (TR-909 / TR-808 / 16-Bit)
-- **3 Kits Sintetizados:** *Roland TR-909 (House)*, *Roland TR-808 (Sub/Dub)* e *16-Bit Arcade*.
-- **Sequenciador Próprio (`4`, `8`, `16` ou `32` passos):** programe manualmente os 6 canais (`KICK`, `SNARE`, `CLAP`, `C-HAT`, `O-HAT`, `RIM`) com suporte a acento (`◆` com botão direito) ou use presets prontos — incluindo o modo **Seguir Padrão Synth 1 (Auto)**.
+À medida que a agulha radial gira pelo visor CRT do radar, cada alvo cruzado dispara notas ou acordes sintetizados na escala escolhida e ganha vida em um dos **3 mundos em pixel-art** acima do radar:
+- 🍬 **Pote de Balinhas (Padrão):** balinhas em pacotinhos fofos caem pela boca de um pote de vidro com reflexos translúcidos, quicam com brilhinhos de açúcar e se empilham lá dentro;
+- 🌸 **Jardim das Descobertas:** alvos viram florzinhas 16-bit que brotam e balançam ao vento;
+- 🦈 **Aquário dos Tubarõezinhos:** alvos viram tubarõezinhos coloridos que nadam abanando a cauda e soltando bolhas.
 
 ---
 
-## 🚀 Como Rodar Localmente
+## 📑 Índice
 
-O projeto não exige etapa de build (`npm`, `webpack`, etc.). Você pode executá-lo de duas formas:
+1. [Bibliotecas, Tecnologias e APIs Utilizadas](#-bibliotecas-tecnologias-e-apis-utilizadas)
+2. [Funcionalidades Principais](#-funcionalidades-principais)
+3. [Arquitetura e Funcionamento Interno do Código](#-arquitetura-e-funcionamento-interno-do-código)
+4. [Guia de Modificações (Como Customizar e Expandir)](#-guia-de-modificações-como-customizar-e-expandir)
+5. [Como Rodar Localmente e Publicar na Web](#-como-rodar-localmente-e-publicar-na-web)
+6. [Licença](#-licença)
 
-1. **Abrindo direto no navegador:**
-   Basta dar duplo clique no arquivo `index.html`.
-2. **Usando um servidor HTTP local (opcional):**
+---
+
+## 🧰 Bibliotecas, Tecnologias e APIs Utilizadas
+
+O projeto foi desenhado deliberadamente com **zero dependências JavaScript externas** (sem React, Vue, Tone.js, PixiJS, Webpack ou Vite). Isso garante carregamento quase instantâneo, compatibilidade direta via `file://` ou qualquer hospedagem estática, e controle fino de memória e CPU em celulares Android e iOS.
+
+### Fontes Tipográficas Externas (único recurso via CDN)
+- **Google Fonts:**
+  - `Press Start 2P`: títulos de cabeçalho e badges estilo arcade 8/16-bit.
+  - `VT323`: mostradores numéricos, botões, notas e seletores inspirados em terminais CRT (com fallback imediato para `Consolas` / `Courier New` caso esteja offline).
+
+### APIs Nativas do Navegador Utilizadas
+| API Nativa | Onde é usada | Papel no projeto |
+| :--- | :--- | :--- |
+| **Web Audio API (`AudioContext`)** | `audio.js` | Síntese subtrativa, FM, formantes vocais, *wave-shaping*, filtros *Biquad* (`lowpass`, `highpass`, `bandpass`) e bus de *Dub Tape Echo* sincronizado ao BPM. |
+| **`OfflineAudioContext`** | `audio.js` | **Sample Baking assíncrono em fila:** pré-renderiza em segundo plano os timbres e as peças dos 8 kits de bateria em `AudioBuffer` (`24 kHz` no mobile / `44.1–48 kHz` no PC), reduzindo dezenas de osciladores simultâneos a `1` único `AudioBufferSourceNode` por nota. |
+| **Canvas 2D + `ImageData` (`Uint32Array`)** | `radar.js`, `sprites.js` | Renderização direta de pixels `256×256` (radar) e `256×56` (pote/jardim/aquário) com `imageSmoothingEnabled = false`, tabelas trigonométricas pré-calculadas (LUTs), dithering **Bayer 4×4** e cache offscreen de sprites. |
+| **`requestAnimationFrame`** | `radar.js` | Loop unificado em `60 Hz` alinhado ao VSync da tela, dirigindo tanto a física visual quanto a janela de pré-agendamento de áudio (*Lookahead Scheduler*). |
+| **`IntersectionObserver`** | `radar.js` | Pausa automaticamente o desenho dos canvases quando o usuário rola a tela para baixo no celular, mantendo o áudio 100% ativo sem gastar GPU. |
+| **`Blob` + `FileReader` + Drag & Drop** | `radar.js` | Exportação (`💾 SALVAR SET`) e importação (`📂 CARREGAR` ou arrastar `.json` para a janela) de todo o projeto. |
+| **`localStorage` + `TextEncoder` / Base64URL** | `radar.js` | Auto-save automático no navegador a cada edição e geração síncrona de links compartilháveis na própria URL (`#set=...`). |
+
+---
+
+## ✨ Funcionalidades Principais
+
+### 🎛️ Live Set com 4 Presets Sincronizados & Persistência Completa
+- **4 Quadradinhos de Cena (`#1`, `#2`, `#3`, `#4`):** cada preset armazena de forma independente os **3 Synths completos** + a **Drum Machine completa** (totalizando até **12 pistas de synth + 4 baterias** por projeto).
+- **Virada Sincronizada no Fim do Compasso:** ao clicar em outro quadradinho durante a reprodução:
+  - Os controles da interface mudam na hora para você inspecionar ou editar o preset clicado;
+  - O preset atual (`● NO AR`) **continua tocando até a Drum Machine dele fechar o compasso atual** (`π`, `2π` ou `4π`), enquanto o novo pisca em **`⏳ NA FILA`**;
+  - No exato tempo 1 do compasso seguinte, o novo preset entra cravado em fase (já pré-agendado pelo *lookahead*).
+- **Fluxo Rápido de `COPIAR PRESET`:** estando em um preset (ex.: `#1`), clique em **`COPIAR PRESET`** e depois clique no preset de origem (ex.: `#2`) para puxar todo o conteúdo do `#2` para dentro do `#1` sem sair dele.
+- **Salvar, Carregar e Compartilhar (Barra Superior):**
+  - **`💾 SALVAR SET`:** baixa um arquivo `.json` legível contendo BPM, escala, oitavas, tema visual e todos os 4 presets;
+  - **`📂 CARREGAR` + Drag & Drop:** restaura qualquer `.json` salvo via seletor de arquivo ou soltando o arquivo na janela;
+  - **`🔗 LINK`:** compacta todo o Live Set em um token Base64URL na hash (`#set=...`) e copia o link pronto para enviar;
+  - **Auto-Save + `↺ FÁBRICA`:** salva automaticamente no `localStorage` a última sessão e permite voltar aos 4 grooves originais a qualquer momento.
+
+### 🎹 3 Synths Simultâneos & 31 Timbres Sintetizados
+- **Controles Individuais por Synth (`SYNTH 1`, `SYNTH 2`, `SYNTH 3`):**
+  - Liga/Desliga (`ON`/`OFF`), **Volume**, **Eco Dub**, **Deslocamento de Oitava (`-2`, `-1`, `0`, `+1`, `+2`)** em relação à oitava inicial global e **Filtro Selecionável `LP (LOW)` / `HP (HIGH)`** com corte contínuo em tempo real.
+- **31 Timbres divididos em 4 famílias:**
+  - *House, Club & Rave (90s):* Piano House M1, Piano Italo, Órgão M1 / UKG, Rhodes Deep House, Clavinet Funky, Pizzicato Club 90s, SuperSaw Anthem, Hoover Rave (Alpha Juno), Sync Lead (Electro/Daft), Brass French House, Marimba / Steel Drum.
+  - *Acid & Baixos Pesados:* Acid TB-303 (Saw), Acid 303 Hollow (Square), Donk Bass (UK Bassline FM), Moog Funk Bass, Sub Pluck (Deep/Afro House), Sub Bass 808, Reese Bass, Wobble Bass (LFO), Baixo FM Slap.
+  - *Dub, Cordas & Pads Espaciais:* Dub Techno Stab, Pad de Dub Profundo, Strings 90s (Solina), Choir / Vox Pad (32-Bit Ahh), Pad Sideral 32-Bit.
+  - *Kawaii, Consoles 16-Bit & Cristais:* Whistle Kawaii (Glide), Caixinha de Música / Celesta, Sino FM 16-Bit, Chiptune Pulse (NES/GB), Pluck Koto / SNES, Harpa Cristal.
+
+### 🎼 Escala Global, Notas Fixas por Passo, Acordes & Compassos Flexíveis
+- **Escala Global (`C1` até `C6`):** escolha a tônica (`C` a `B`), a escala (*Pentatônica Menor/Maior*, *Menor Natural*, *Maior*, *Dórica*, *Frígia*, *Lídia*, *Blues*, *Árabe*, *Hirajoshi*, *In Sen*, *Tons Inteiros*, *Maj7*, *Cromática* ou *Contínua Livre*), a **Oitava Inicial (`X1..X5`)** e quantas **Oitavas Acima (`+1..+5`, teto em `C6`)**. O centro do radar é sempre o grave e a borda o agudo.
+- **20 Presets no Seletor de Padrão Rítmico:**
+  - **8 Melodias & Progressões Prontas (`★`):** já preenchem automaticamente as notas fixas e acordes nos passos (adaptando os graus para qualquer escala escolhida!);
+  - **12 Padrões Rítmicos (`AUTO`):** definem o ritmo e deixam as alturas a cargo da *Melodia das Batidas* (*Sorteio na Escala*, *Onda*, *Arpejo Subindo*, *Arpejo Descendo*).
+- **Edição Passo a Passo + Pincel de Notas:** fixe qualquer nota da escala em cada passo com **`● NOTA ÚNICA`** ou **`◆ ACORDE`** (tríade diatônica de 1º, 3º e 5º graus com *open voicing* automático abaixo de `C3` para não embolar os graves).
+- **Divisão (`4 | 8 | 16 | 32`) × Loop Angular (`π ½x | 2π 1x | 4π 2x`):** alterar o tamanho do loop não acelera nem espreme o compasso — ele reduz pela metade ou **adiciona novas linhas abaixo** mantendo a velocidade exata do pulso.
+
+### 🥁 Drum Machine de 8 Máquinas, 14 Levadas e Mixer de 6 Canais
+- **8 Kits Sintetizados:** `Roland TR-909`, `Roland TR-808`, `Kawaii Candy / Toy Kit`, `LinnDrum / Synthwave 80s`, `Jungle / Amen Breakkit`, `Lo-Fi Vinyl / Chillhop`, `Baile Funk / Tamborzão` e `16-Bit Arcade (SNES)`.
+- **Mixer Individual por Peça (`0%` a `140%`):** sliders dedicados para `KICK`, `SNARE`, `CLAP`, `C-HAT`, `O-HAT` e `RIM` dentro de cada preset de Live Set, permitindo mutar ou destacar peças ao vivo.
+- **14 Levadas Prontas + Modo `Seguir Synth 1` + Edição Manual** com acento/eco dub no clique direito (`◆`).
+
+---
+
+## 🧠 Arquitetura e Funcionamento Interno do Código
+
+O projeto é dividido em **5 arquivos principais**, compartilhando um único namespace global `window.PinkRadar` (sem necessidade de ES Modules, o que permite abrir `index.html` direto do disco sem erro de CORS):
+
+```text
+radar/
+├── index.html     # Estrutura semântica do console, barra I/O, visores Canvas e painéis
+├── style.css      # Visual retrô 16-bit cor-de-rosa, chanfros pixelados e layout responsivo
+├── sprites.js     # Paletas, matrizes pixel-art (balinhas, flores, tubarões) e cache offscreen
+├── audio.js       # Sintetizador Web Audio (31 timbres, 8 drum kits, baking offline, LP/HP, Dub Echo)
+├── radar.js       # Engine principal: loop 60Hz, LUTs do radar, Live Set, lookahead e persistência
+└── favicon.svg    # Ícone em pixel-art para a aba do navegador
+```
+
+### 1. `sprites.js` — Matrizes Pixel-Art, Bayer 4×4 e Cache Offscreen
+- Cada sprite (balinhas em pacotinhos `16×11`, florzinhas `13×13`, tubarõezinhos `16×11` e estágios iniciais `9×9`) é declarada como um array legível de strings onde cada caractere representa um token de cor:
+  - `.` = transparente | `O` = contorno escuro | `1, 2, 3` = sombras/luzes principais (`P1..P3`) | `c, C` = detalhes secundários (`C1, C2`) | `g, G` = folhas/detalhes (`L1, L2`) | `B` = bochecha kawaii | `E` = olhinho | `W` = brilho branco especular.
+- **Otimização Crítica (`getCachedSpriteCanvas` / `getCachedSharkCanvas`):** em vez de executar mais de 120 chamadas `fillRect(1x1)` por sprite a cada frame, a primeira vez que uma combinação `(template, paleta, flipX, escala)` aparece com visibilidade cheia (`>= 0.99`), `sprites.js` desenha a sprite em um mini `<canvas>` em memória e guarda num `Map`. Nos frames seguintes, cada item custa apenas **1 única chamada `ctx.drawImage(...)`** acelerada por GPU. Quando um item antigo está sumindo (`state === 'fading'`), entra em cena a matriz **Bayer 4×4** dissolvendo os pixels de forma ordenada estilo Mega Drive / Saturn.
+
+### 2. `audio.js` — Síntese Web Audio + Fila de *Sample Baking* + Filtro DJ
+- **Desbloqueio iOS / Android (`init` & `unlockOnGesture`):** no Safari/iOS, o `AudioContext` precisa ser criado/resumido e alimentado com um buffer silencioso de 1 amostra dentro do próprio evento de toque, além de desativar `navigator.audioSession.type = 'playback'` quando disponível para ignorar a chave física de silencioso do iPhone. No mobile, o contexto usa `latencyHint: 'balanced'` para evitar *underruns* (engasgos do AAudio em aparelhos intermediários).
+- **Fila Sequencial de Baking (`_enqueueBakeJob`):** sintetizar acordes complexos como o *Piano M1* ou *Choir Pad* em tempo real exigiria dezenas de osciladores e filtros simultâneos. Para deixar o celular leve, `audio.js` renderiza notas de referência (`E2, A3, C5` em `24 kHz` no mobile; `C2, C3, C4, C5` no desktop) em `OfflineAudioContext` **uma por vez em fila** (sem travar a thread principal!). Na hora de tocar (`playNoteBloom`), basta disparar **1 `AudioBufferSourceNode`** ajustando `playbackRate = freqAlvo / freqRef`.
+- **Oitava e Filtro `LP/HP` em Tempo Real (`_routeSynthVoice`):**
+  - `octaveShift` (`-2..+2`) multiplica a frequência final por $2^{\text{octaveShift}}$ (abrindo automaticamente a 3ª e a 5ª dos acordes caso a fundamental desça abaixo de `130 Hz`, evitando embolar o subgrave).
+  - Em modo `highpass`, o synth usa o banco brilhante pré-renderizado e aplica 1 filtro `BiquadFilterNode` (`highpass`, `Q = 2.0`) na saída da voz, varrendo exponencialmente de `~40 Hz` até `~4.2 kHz` conforme o slider `FILTRO (HP)`. Em `lowpass`, valores abaixo de `100%` aplicam um corte suave até `180 Hz`.
+
+### 3. `radar.js` — Pipeline Gráfico Inteiro, Lookahead de Áudio e Live Set
+- **Visor CRT com Tabelas Pré-Calculadas (`initBaseLookupTables` & `renderBackgroundAndSweep`):**
+  - O radar `256×256` manipula diretamente um `Uint32Array` (`this.frameBuffer`) sobre `ImageData`.
+  - No boot, cada pixel dentro do círculo do radar tem sua distância ao centro, seu ângulo quantizado em `0..4095` (`ANGLE_QUANT_MASK`) e seu limiar Bayer salvos em *TypedArrays*.
+  - A cada frame, o loop interno percorre apenas os pixels internos do círculo (`this.interiorIndices`), faz uma subtração inteira com máscara de bits `(sweepQ - angQ[idx]) & 4095` e consulta `this.trailScaled16LUT` — **zero `Math.atan2` ou `Math.hypot` por frame**! No desktop o Dither Bayer fica sempre ativo; no mobile usa bandas diretas ultra-rápidas.
+- **Pote de Vidro em Duas Camadas (`initCandyJarBackdrop` & `renderHabitat`):**
+  - Pré-renderiza dois canvases `256×56`: `candyJarBgCanvas` (papel de parede retrô, prateleira e fundo escuro translúcido do pote) e `candyJarFgCanvas` (aro frontal da boca, brilhos especulares curvos e reflexos diagonais semitransparentes). As balinhas são desenhadas **entre** os dois canvases, criando a sensação real de estarem atrás do vidro com custo de apenas 2 `drawImage` por frame.
+- **Lookahead Audio Scheduler (`scheduleUpcomingAudio`):**
+  - Se o som dependesse apenas do instante visual em que o frame desenha (`16.7ms` + possíveis oscilações de tela no celular), o ritmo sofreria *jitter*.
+  - A cada frame do `requestAnimationFrame`, `scheduleUpcomingAudio()` olha **`110ms` no futuro** (`sMax = sNow + omega * 0.11`), calcula o timestamp exato no relógio de hardware do áudio (`audioCtx.currentTime + (targetSwept - sNow) / omega`) e já agenda as batidas da bateria e notas dos synths com precisão sub-milissegundo!
+- **Matemática da Troca de Preset no Fim do Compasso (`requestSceneSwitch` & `commitQueuedSceneSwitch`):**
+  - Cada cena em execução tem uma âncora angular `sceneAnchorSwept` (o radiano acumulado exato em que ela começou).
+  - Quando o usuário clica em outro preset enquanto toca, calcula-se a duração de 1 compasso da Drum Machine atual (`drumBarSpan = curPlay.drumLoopFactor * 2π`), quantos compassos inteiros já passaram desde `sceneAnchorSwept` e define-se a fronteira exata:
+    $$\text{queuedSwitchSwept} = \text{sceneAnchorSwept} + (\text{barsDone} + 1) \cdot \text{drumBarSpan}$$
+  - Nos últimos `110ms` antes de `queuedSwitchSwept`, `scheduleUpcomingAudio()` corta o agendamento da cena antiga exatamente em `queuedSwitchSwept` e **já pré-agenda o Passo 1 da nova cena** a partir de `queuedSwitchSwept`, garantindo transição sem engasgo nem sobreposição.
+
+---
+
+## 🛠️ Guia de Modificações (Como Customizar e Expandir)
+
+Abaixo estão receitas diretas para alterar ou expandir qualquer parte do projeto:
+
+### 1. Como adicionar um Novo Timbre de Synth
+1. Abra `audio.js` e adicione o item em `NS.TIMBRE_GROUPS` (escolha o grupo desejado):
+   ```javascript
+   { id: 'meu_lead_novo', name: 'Meu Lead Espacial', defaultEcho: 0.35 },
+   ```
+2. Em `_getTimbreBakeDuration(timbre)` (ainda em `audio.js`), defina a duração em segundos do sample pré-renderizado (ex.: `0.54` para leads curtos ou `1.20` para pads longos).
+3. Dentro do `switch (timbre)` de `_playTimbreEngine(...)`, crie o seu `case 'meu_lead_novo':` conectando o nó final em `connectOut(env, echoMult, dur)`:
+   ```javascript
+   case 'meu_lead_novo': {
+     const osc = this.ctx.createOscillator();
+     const env = this.ctx.createGain();
+     const dur = 0.50;
+
+     osc.type = 'sawtooth';
+     osc.frequency.setValueAtTime(freq, now);
+
+     env.gain.setValueAtTime(0.001, now);
+     env.gain.linearRampToValueAtTime(0.18, now + 0.01);
+     env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+     osc.connect(env);
+     connectOut(env, 0.85, dur);
+     osc.start(now);
+     osc.stop(now + dur + 0.02);
+     break;
+   }
+   ```
+   Pronto! Ele já aparecerá automaticamente no `<select>` dos 3 Synths, funcionará com acordes, oitavas `-2..+2`, filtro `LP/HP`, *sample baking* e salvamento `.json`/URL!
+
+### 2. Como criar uma Nova Melodia Pronta com Notas Fixas
+Abra `radar.js` e adicione uma entrada em `RHYTHM_PRESETS`:
+- `pattern`: array de 16 posições (`0` = silêncio, `1` = nota única `●`, `2` = acorde `◆`).
+- `semitones`: array de 16 posições (`null` nos passos vazios, ou deslocamento em semitons a partir da tônica: `0` = Tônica, `3` = 3ª menor, `4` = 3ª maior, `5` = 4ª, `7` = 5ª, `10` = 7ª, `12` = Oitava acima). O motor aproxima automaticamente cada valor para o grau mais próximo da escala ativa!
+```javascript
+mel_minha_melodia: {
+  group: 'Melodias & Progressões Prontas (Notas Fixas)',
+  name: '★ Minha Melodia Custom',
+  pattern:   [2, 0, 1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 2, 0, 1, 0],
+  semitones: [0, null, 7, null, 12, null, 5, null, 7, null, 10, null, 3, null, 7, null],
+},
+```
+
+### 3. Como adicionar uma Nova Levada ou Novo Kit na Drum Machine
+- **Nova Levada (Preset de Bateria):**
+  1. Em `radar.js`, adicione um objeto de 16 passos para cada peça (`kick`, `snare`, `clap`, `ch`, `oh`, `rim` com valores `0`, `1` ou `2` para acento/eco) dentro de `DRUM_PRESET_PATTERNS`.
+  2. Em `index.html`, adicione `<option value="sua_chave">Nome da Levada</option>` dentro de `<select id="select-drum-style">`.
+- **Novo Kit de Bateria:**
+  1. Em `audio.js`, trate `kit === 'meu_kit'` para `kick`, `snare`, `clap`, `rim` e `ch/oh` dentro de `_renderDrumPieceOnContext(...)`.
+  2. Em `radar.js`, adicione `'meu_kit'` no `Set` `validKits` dentro de `_sanitizeAndBuildScenesFromPayload`.
+  3. Em `index.html`, adicione `<option value="meu_kit">Meu Kit Custom</option>` em `<select id="select-drum-kit">`.
+
+### 4. Como desenhar Novas Balinhas, Flores ou Tubarões em Pixel-Art
+Abra `sprites.js`:
+- Para criar novas cores, adicione um objeto em `NS.CANDY_PALETTES`, `NS.FLOWER_PALETTES` ou `NS.SHARK_PALETTES`.
+- Para desenhar um novo formato de pacotinho de balinha, adicione uma matriz de `11` linhas com `16` caracteres cada em `NS.CANDY_TEMPLATES` usando os tokens `.O123cCgGBEW` (mantenha todas as linhas da mesma matriz com exatamente a mesma largura).
+
+### 5. Como ajustar Cores da Interface ou Limites de Performance Mobile
+- **Cores do console:** edite as variáveis CSS no topo de `style.css` (`:root { --bg-deep, --bg-shell, --pink-neon, --cyan-neon, --mint-bloom, --gold-pixel }`).
+- **Limites de entidades:** no topo de `radar.js`, ajuste constantes como `MAX_HABITAT_ITEMS` (padrão `10` itens simultâneos no pote/jardim/aquário), `MAX_RADAR_SPRITES` (`12`) e `FIXED_SPRITE_DURATION` (`1.0` segundo).
+- **Anti-cache ao atualizar no servidor:** sempre que subir alterações em `.css` ou `.js` para produção, incremente o sufixo `?v=...` nas 4 tags (`style.css`, `sprites.js`, `audio.js`, `radar.js`) em `index.html` para garantir que celulares e navegadores baixem os arquivos novos imediatamente.
+
+---
+
+## 🚀 Como Rodar Localmente e Publicar na Web
+
+### Rodando no seu Computador
+Não é preciso instalar Node.js nem rodar `npm install`:
+1. **Modo direto:** dê duplo clique em `index.html` para abrir no navegador.
+2. **Servidor local (recomendado para testar links `#set=` e Mobile na rede local):**
    ```bash
-   # Com Python 3
    python -m http.server 8080
    ```
-   Depois acesse `http://localhost:8080` no navegador.
+   Acesse `http://localhost:8080` no PC (ou `http://<IP-DO-SEU-PC>:8080` no celular conectado ao mesmo Wi-Fi).
 
-> 💡 **Nota sobre áudio nos navegadores:** por política dos navegadores modernos, o motor da *Web Audio API* inicia no primeiro clique na página (no botão de áudio, em qualquer nota/passo ou diretamente sobre o radar).
+> 💡 **Política de Áudio dos Navegadores (iOS / Android / Chrome):** navegadores bloqueiam som automático antes da primeira interação humana. Basta tocar em **`CLIQUE P/ SOM`**, em qualquer quadradinho/nota ou diretamente no visor do radar para liberar o sintetizador. No iPhone, caso não saia som na primeira tentativa, verifique também se a chave lateral de silencioso está desativada.
 
----
-
-## 🌐 Como Publicar no GitHub Pages
-
-Como o **Balinha Board** é 100% estático e já inclui `.nojekyll`, publicá-lo gratuitamente no **GitHub Pages** leva menos de 1 minuto:
-
-1. Suba os arquivos deste repositório para o seu GitHub.
-2. No repositório no GitHub, acesse **Settings** → **Pages**.
-3. Em **Build and deployment** → **Source**, selecione **Deploy from a branch**.
-4. Escolha a branch **`main`** e a pasta **`/ (root)`**, depois clique em **Save**.
-5. Em alguns instantes seu site estará no ar em `https://<seu-usuario>.github.io/<nome-do-repo>/`.
-
-*(Também funciona instantaneamente arrastando a pasta ou conectando o repositório na **Vercel**, **Netlify** ou **Cloudflare Pages**, sem precisar configurar comando de build).*
-
----
-
-## 📁 Estrutura do Projeto
-
-| Arquivo | Descrição |
-| :--- | :--- |
-| `index.html` | Estrutura da interface retrô, visores Canvas e painéis dos Synths e Drum Machine. |
-| `style.css` | Estilização 16-bit cor-de-rosa, molduras chanfradas, scanlines CRT e responsividade. |
-| `sprites.js` | Paletas, sprites em pixel-art (flores e tubarõezinhos), algoritmos Bresenham/Midpoint e matriz Bayer 4×4. |
-| `audio.js` | Motor de síntese polifônica em *Web Audio API* (21 timbres de synth, eco dub e kits TR-909/TR-808/16-Bit). |
-| `radar.js` | Loop principal do radar, física do jardim/aquário, escalas musicais, tríades diatônicas e sequenciadores. |
-| `favicon.svg` | Ícone vetorial em pixel-art para a aba do navegador. |
+### Publicando Gratuitamente (Netlify, GitHub Pages, Vercel ou Cloudflare Pages)
+O projeto é 100% estático e já inclui `.nojekyll`:
+- **Netlify Drop:** arraste a pasta do projeto diretamente em `app.netlify.com/drop`.
+- **GitHub Pages:** suba os arquivos para um repositório, vá em **Settings → Pages**, selecione **Deploy from a branch** (`main` / `root`) e salve.
+- **Vercel / Cloudflare Pages:** conecte o repositório deixando **Build Command** em branco e **Output Directory** como `.` (raiz).
 
 ---
 
 ## 📄 Licença
 
-Distribuído sob a licença **MIT**. Veja o arquivo [LICENSE](LICENSE) para mais detalhes.
+Distribuído sob a licença **MIT**. Consulte o arquivo [LICENSE](LICENSE) para mais detalhes.

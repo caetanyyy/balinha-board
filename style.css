@@ -1594,3 +1594,37 @@ input[type='range']::-moz-range-thumb {
     grid-template-columns: repeat(8, 1fr);
   }
 }
+
+.console-footer {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 2px solid #591642;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-pixel-data);
+  font-size: 1.08rem;
+  color: #cf76aa;
+  letter-spacing: 0.4px;
+}
+
+.footer-sep {
+  color: var(--pink-neon);
+}
+
+.footer-ig-link {
+  color: var(--pink-pastel);
+  text-decoration: none;
+  padding: 1px 6px;
+  background: #1a0414;
+  border: 1px solid #752057;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.footer-ig-link:hover {
+  background: var(--pink-neon);
+  color: #170312;
+  border-color: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 77, 166, 0.55);
+}
