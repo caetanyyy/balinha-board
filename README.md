@@ -44,6 +44,7 @@ O projeto foi desenhado deliberadamente com **zero dependências JavaScript exte
 | **`requestAnimationFrame`** | `radar.js` | Loop unificado em `60 Hz` alinhado ao VSync da tela, dirigindo tanto a física visual quanto a janela de pré-agendamento de áudio (*Lookahead Scheduler*). |
 | **`IntersectionObserver`** | `radar.js` | Pausa automaticamente o desenho dos canvases quando o usuário rola a tela para baixo no celular, mantendo o áudio 100% ativo sem gastar GPU. |
 | **`Blob` + `FileReader` + Drag & Drop** | `radar.js` | Exportação (`💾 SALVAR SET`) e importação (`📂 CARREGAR` ou arrastar `.json` para a janela) de todo o projeto. |
+| **`MediaStreamDestination` + `MediaRecorder` + `WakeLock`** | `audio.js`, `radar.js` | Gravação interna limpa de áudio ao vivo (`⏺ REC` → `.m4a` / `.webm` até 5 min, zero microfone) mantendo a tela do celular acesa. |
 | **`localStorage` + `TextEncoder` / Base64URL** | `radar.js` | Auto-save automático no navegador a cada edição e geração síncrona de links compartilháveis na própria URL (`#set=...`). |
 
 ---
@@ -57,7 +58,8 @@ O projeto foi desenhado deliberadamente com **zero dependências JavaScript exte
   - O preset atual (`● NO AR`) **continua tocando até a Drum Machine dele fechar o compasso atual** (`π`, `2π` ou `4π`), enquanto o novo pisca em **`⏳ NA FILA`**;
   - No exato tempo 1 do compasso seguinte, o novo preset entra cravado em fase (já pré-agendado pelo *lookahead*).
 - **Fluxo Rápido de `COPIAR PRESET`:** estando em um preset (ex.: `#1`), clique em **`COPIAR PRESET`** e depois clique no preset de origem (ex.: `#2`) para puxar todo o conteúdo do `#2` para dentro do `#1` sem sair dele.
-- **Salvar, Carregar e Compartilhar (Barra Superior):**
+- **Gravar, Salvar, Carregar e Compartilhar (Barra Superior):**
+  - **`⏺ REC` (Gravador de Áudio Nativo):** pausa o som atual, limpa caudas de eco, pré-aquece os 4 presets, faz a contagem regressiva **`3... 2... 1...`** no tempo do BPM (sem gravar os bipes!), dispara a gravação limpa direto do barramento mestre a partir do `000° N` no Preset selecionado (com `Wake Lock` para a tela do celular não apagar) e baixa automaticamente o arquivo `.m4a`/`.webm` ao clicar em **`⏹`** ou atingir o limite de **5 minutos**;
   - **`💾 SALVAR SET`:** baixa um arquivo `.json` legível contendo BPM, escala, oitavas, tema visual e todos os 4 presets;
   - **`📂 CARREGAR` + Drag & Drop:** restaura qualquer `.json` salvo via seletor de arquivo ou soltando o arquivo na janela;
   - **`🔗 LINK`:** compacta todo o Live Set em um token Base64URL na hash (`#set=...`) e copia o link pronto para enviar;

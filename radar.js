@@ -53,6 +53,7 @@
   const AUDIO_LOOKAHEAD_SEC = 0.11;        // Olha 110ms à frente dentro do próprio rAF (sem setInterval concorrente!)
   const AUDIO_SAFETY_FLOOR_SEC = 0.008;    // Margem mínima de 8ms à frente do ponteiro da thread de áudio
   const NUM_LIVE_SCENES = 4;
+  const MAX_RECORDING_SECONDS = 300; // Limite seguro de 5 minutos (~5-6 MB) no celular/PC
   const LIVE_SET_STORAGE_KEY = 'balinha_board_liveset_v5';
 
   function utf8ToBase64Url(str) {
@@ -565,6 +566,17 @@
       this._ioFeedbackTimer = null;
       this._initialBootSource = 'factory';
 
+      // Estado do Gravador Nativo (MediaRecorder)
+      this.recState = 'idle'; // 'idle' | 'countin' | 'recording'
+      this.mediaRecorder = null;
+      this.recChunks = [];
+      this.recMimeType = '';
+      this.recExt = 'webm';
+      this.recStartTime = 0;
+      this._lastRecUiSec = -1;
+      this._countInTimers = [];
+      this._wakeLockSentinel = null;
+
       this.stats = {
         spawned: 0,
         bloomed: 0,
@@ -963,16 +975,298 @@
       if (!el) return;
       if (this._ioFeedbackTimer) {
         clearTimeout(this._ioFeedbackTimer);
+        this._ioFeedbackTimer = null;
       }
       el.textContent = msg;
       el.classList.toggle('is-ok', tone === 'ok');
       el.classList.toggle('is-warn', tone === 'warn');
+      el.classList.toggle('is-rec', tone === 'rec');
       if (durationMs > 0) {
         this._ioFeedbackTimer = setTimeout(() => {
+          this._ioFeedbackTimer = null;
+          if (this.recState === 'recording') return;
           el.textContent = 'AUTO-SAVE NO NAVEGADOR ATIVO • ARRASTE UM .JSON P/ IMPORTAR';
-          el.classList.remove('is-ok', 'is-warn');
+          el.classList.remove('is-ok', 'is-warn', 'is-rec');
         }, durationMs);
       }
+    }
+
+    // ========================================================================
+    // GRAVAÇÃO DE ÁUDIO NATIVA (CONTAGEM 3-2-1 + MEDIARECORDER + WAKE LOCK)
+    // ========================================================================
+    _pickBestRecordingFormat() {
+      if (typeof window.MediaRecorder === 'undefined') return null;
+      const candidates = [
+        { mime: 'audio/mp4;codecs=mp4a.40.2', ext: 'm4a' },
+        { mime: 'audio/mp4', ext: 'm4a' },
+        { mime: 'audio/webm;codecs=opus', ext: 'webm' },
+        { mime: 'audio/webm', ext: 'webm' },
+        { mime: 'audio/ogg;codecs=opus', ext: 'ogg' },
+      ];
+      if (typeof window.MediaRecorder.isTypeSupported === 'function') {
+        for (let i = 0; i < candidates.length; i++) {
+          if (window.MediaRecorder.isTypeSupported(candidates[i].mime)) {
+            return candidates[i];
+          }
+        }
+      }
+      return { mime: '', ext: 'webm' };
+    }
+
+    async _acquireWakeLock() {
+      try {
+        if ('wakeLock' in navigator && navigator.wakeLock && !this._wakeLockSentinel) {
+          this._wakeLockSentinel = await navigator.wakeLock.request('screen');
+          this._wakeLockSentinel.addEventListener('release', () => {
+            this._wakeLockSentinel = null;
+          });
+        }
+      } catch (_) {
+        // Ignora caso o aparelho/navegador não permita Wake Lock
+      }
+    }
+
+    _releaseWakeLock() {
+      if (this._wakeLockSentinel) {
+        try {
+          this._wakeLockSentinel.release();
+        } catch (_) {}
+        this._wakeLockSentinel = null;
+      }
+    }
+
+    syncPauseButtonUI() {
+      const btnPause = document.getElementById('btn-pause');
+      if (!btnPause) return;
+      btnPause.textContent = this.config.paused ? '▶ RETOMAR' : 'PAUSAR RADAR';
+      btnPause.classList.toggle('is-paused', this.config.paused);
+    }
+
+    syncRecButtonUI(customLabel = null) {
+      const btnRec = document.getElementById('btn-rec-set');
+      if (!btnRec) return;
+      btnRec.classList.toggle('is-countin', this.recState === 'countin');
+      btnRec.classList.toggle('is-recording', this.recState === 'recording');
+      if (customLabel !== null) {
+        btnRec.textContent = customLabel;
+      } else if (this.recState === 'idle') {
+        btnRec.textContent = '⏺ REC';
+      }
+    }
+
+    _clearCountInTimers() {
+      while (this._countInTimers.length > 0) {
+        clearTimeout(this._countInTimers.pop());
+      }
+    }
+
+    toggleLiveRecording() {
+      if (this.recState === 'recording') {
+        this.stopLiveRecording();
+        return;
+      }
+      if (this.recState === 'countin') {
+        this._clearCountInTimers();
+        this.recState = 'idle';
+        this._releaseWakeLock();
+        this.syncRecButtonUI();
+        this.showLiveIoFeedback('GRAVAÇÃO CANCELADA', 'warn', 2400);
+        this.audio.playUiClick(false);
+        return;
+      }
+
+      const format = this._pickBestRecordingFormat();
+      if (!format) {
+        this.showLiveIoFeedback('⚠ SEU NAVEGADOR NÃO SUPORTA GRAVAÇÃO NATIVA', 'warn', 3600);
+        return;
+      }
+
+      // 1. Garante áudio ativo e pré-aquece todos os 4 presets durante a contagem!
+      this.audio.enabled = true;
+      this.audio.init();
+      this.syncAudioButtonState();
+      const stream = this.audio.getOrCreateRecordingStream();
+      if (!stream) {
+        this.showLiveIoFeedback('⚠ SAÍDA DE GRAVAÇÃO INDISPONÍVEL NESTE DISPOSITIVO', 'warn', 3600);
+        return;
+      }
+
+      for (let i = 0; i < this.scenes.length; i++) {
+        this.warmSceneAudio(this.scenes[i]);
+      }
+
+      // 2. Pausa o som atual, limpa caudas de eco e posiciona no Preset selecionado desde o marco 000° N!
+      const startSceneIdx = this.editingSceneIdx;
+      this.copyFromMode = false;
+      this.config.paused = true;
+      this.syncPauseButtonUI();
+      this.audio.cancelPendingLookahead();
+      this.audio.flushEchoTail();
+      this.activateSceneImmediately(startSceneIdx);
+      this.restartAllCompassos();
+
+      this._acquireWakeLock();
+
+      // 3. Contagem regressiva 3... 2... 1... no andamento do BPM atual (limitada p/ conforto entre 380ms e 850ms)
+      this.recState = 'countin';
+      const beatSec = (TWO_PI / Math.max(0.4, this.config.sweepSpeedRadPerSec)) / 4;
+      const stepMs = Math.round(Math.max(380, Math.min(850, beatSec * 1000)));
+
+      const runCountBeat = (num) => {
+        if (this.recState !== 'countin') return;
+        this.syncRecButtonUI(`⏳ ${num}...`);
+        this.showLiveIoFeedback(
+          `PREPARANDO GRAVAÇÃO DO PRESET #${startSceneIdx + 1}: ${num}...`,
+          'warn',
+          0
+        );
+        this.audio.playCountInBeep(num);
+      };
+
+      runCountBeat(3);
+      this._countInTimers.push(setTimeout(() => runCountBeat(2), stepMs));
+      this._countInTimers.push(setTimeout(() => runCountBeat(1), stepMs * 2));
+      this._countInTimers.push(
+        setTimeout(() => {
+          if (this.recState !== 'countin') return;
+          this._startMediaRecorderNow(stream, format);
+        }, stepMs * 3)
+      );
+    }
+
+    _startMediaRecorderNow(stream, format) {
+      this._clearCountInTimers();
+      this.recChunks = [];
+      let recorder;
+      try {
+        const opts = format.mime
+          ? { mimeType: format.mime, audioBitsPerSecond: 160000 }
+          : { audioBitsPerSecond: 160000 };
+        recorder = new window.MediaRecorder(stream, opts);
+      } catch (_) {
+        try {
+          recorder = new window.MediaRecorder(stream);
+        } catch (err) {
+          this.recState = 'idle';
+          this._releaseWakeLock();
+          this.syncRecButtonUI();
+          this.showLiveIoFeedback('⚠ ERRO AO INICIAR GRAVADOR DE ÁUDIO', 'warn', 3500);
+          return;
+        }
+      }
+
+      const actualMime = (recorder.mimeType || format.mime || 'audio/webm').toLowerCase();
+      this.recMimeType = actualMime;
+      if (actualMime.includes('mp4') || actualMime.includes('aac') || actualMime.includes('m4a')) {
+        this.recExt = 'm4a';
+      } else if (actualMime.includes('ogg')) {
+        this.recExt = 'ogg';
+      } else {
+        this.recExt = 'webm';
+      }
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          this.recChunks.push(e.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const chunks = this.recChunks;
+        this.recChunks = [];
+        this.mediaRecorder = null;
+        this._releaseWakeLock();
+
+        if (!chunks || chunks.length === 0) {
+          this.showLiveIoFeedback('⚠ GRAVAÇÃO VAZIA', 'warn', 2800);
+          return;
+        }
+
+        const blob = new Blob(chunks, { type: this.recMimeType || 'audio/webm' });
+        const url = URL.createObjectURL(blob);
+        const bpm = Math.round((this.config.sweepSpeedRadPerSec / TWO_PI) * 60 * 4);
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        const fileName = `balinha-rec-${bpm}bpm-${stamp}.${this.recExt}`;
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+        this.showLiveIoFeedback(`💾 GRAVAÇÃO BAIXADA: ${fileName}`, 'ok', 4500);
+      };
+
+      this.mediaRecorder = recorder;
+      this.recState = 'recording';
+      this.recStartTime = performance.now();
+      this._lastRecUiSec = -1;
+
+      // Dispara gravador e solta o radar cravado no tempo 1 (000° N)!
+      recorder.start(1000);
+      this.restartAllCompassos();
+      this.config.paused = false;
+      this.syncPauseButtonUI();
+      this._updateRecordingTimerUI();
+      this.scheduleUpcomingAudio();
+    }
+
+    stopLiveRecording(reachedMaxLimit = false) {
+      this._clearCountInTimers();
+      if (this.recState !== 'recording') {
+        this.recState = 'idle';
+        this._releaseWakeLock();
+        this.syncRecButtonUI();
+        return;
+      }
+
+      this.recState = 'idle';
+      this.config.paused = true;
+      this.audio.cancelPendingLookahead();
+      for (let i = 0; i < this.targets.length; i++) {
+        this.targets[i].audioScheduled = false;
+      }
+      this.lastScheduledDrumGlobalStep = this.lastDrumGlobalStep;
+      this.syncPauseButtonUI();
+      this.syncRecButtonUI();
+
+      if (reachedMaxLimit) {
+        this.showLiveIoFeedback('⏱ LIMITE DE 5 MIN ATINGIDO — FINALIZANDO ARQUIVO...', 'warn', 3000);
+      }
+
+      if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+        try {
+          this.mediaRecorder.stop();
+        } catch (_) {
+          this._releaseWakeLock();
+        }
+      } else {
+        this._releaseWakeLock();
+      }
+    }
+
+    _updateRecordingTimerUI() {
+      if (this.recState !== 'recording') return;
+      const elapsedSec = Math.max(0, Math.floor((performance.now() - this.recStartTime) / 1000));
+      if (elapsedSec >= MAX_RECORDING_SECONDS) {
+        this.stopLiveRecording(true);
+        return;
+      }
+      if (elapsedSec === this._lastRecUiSec) return;
+      this._lastRecUiSec = elapsedSec;
+
+      const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const ss = String(elapsedSec % 60).padStart(2, '0');
+      const maxMm = String(Math.floor(MAX_RECORDING_SECONDS / 60)).padStart(2, '0');
+      const maxSs = String(MAX_RECORDING_SECONDS % 60).padStart(2, '0');
+      this.syncRecButtonUI(`⏹ ${mm}:${ss}`);
+      this.showLiveIoFeedback(
+        `🔴 GRAVANDO (${mm}:${ss} / ${maxMm}:${maxSs}) — CLIQUE EM ⏹ P/ PARAR E BAIXAR`,
+        'rec',
+        0
+      );
     }
 
     serializeLiveSetPayload() {
@@ -5009,6 +5303,9 @@
       }
 
       // 3. Contador leve de interface (~10 Hz e apenas quando muda!)
+      if (this.recState === 'recording') {
+        this._updateRecordingTimerUI();
+      }
       this.hudTimer += dt;
       if (this.hudTimer < 0.10) return;
       this.hudTimer = 0;
@@ -5136,13 +5433,20 @@
         });
       }
 
-      // Botões de Salvar (.json), Carregar (.json + Drag & Drop), Link (#set=) e Fábrica no topo
+      // Botões de Gravar (REC), Salvar (.json), Carregar (.json + Drag & Drop), Link (#set=) e Fábrica no topo
+      const btnRecSet = document.getElementById('btn-rec-set');
       const btnSaveSet = document.getElementById('btn-save-set');
       const btnLoadSet = document.getElementById('btn-load-set');
       const inputLoadSetFile = document.getElementById('input-load-set-file');
       const btnShareSet = document.getElementById('btn-share-set');
       const btnFactorySet = document.getElementById('btn-factory-set');
       const projectIoHeader = document.getElementById('project-io-header');
+
+      if (btnRecSet) {
+        btnRecSet.addEventListener('click', () => {
+          this.toggleLiveRecording();
+        });
+      }
 
       if (btnSaveSet) {
         btnSaveSet.addEventListener('click', () => {
@@ -5752,8 +6056,7 @@
           this.queuedNextDrumStepScheduled = -1;
         }
         this.audio.playUiClick(!this.config.paused);
-        btnPause.textContent = this.config.paused ? '▶ RETOMAR' : 'PAUSAR RADAR';
-        btnPause.classList.toggle('is-paused', this.config.paused);
+        this.syncPauseButtonUI();
       });
 
       const btnRestart = document.getElementById('btn-restart');
@@ -5909,6 +6212,7 @@
             t.closest('#btn-audio') ||
             t.closest('#btn-pause') ||
             t.closest('#btn-restart') ||
+            t.closest('#btn-rec-set') ||
             t.closest('#btn-save-set') ||
             t.closest('#btn-load-set') ||
             t.closest('#btn-share-set') ||
@@ -5927,10 +6231,17 @@
         consoleBody.addEventListener('contextmenu', triggerSaveIfEdit);
       }
 
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this.recState === 'recording') {
+          this._acquireWakeLock();
+        }
+      });
+
       window.addEventListener('pagehide', () => {
         if (this._autosaveTimer) {
           this.saveToLocalStorageNow();
         }
+        this._releaseWakeLock();
       });
     }
 

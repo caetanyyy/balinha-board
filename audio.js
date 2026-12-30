@@ -250,6 +250,7 @@
 
         // No mobile, conecta masterGain direto na saída (zero custo de compressor/waveshaper contínuo!)
         if (this.isMobile) {
+          this.finalMixNode = this.masterGain;
           this.masterGain.connect(this.ctx.destination);
         } else {
           this.compressor = this.ctx.createDynamicsCompressor();
@@ -260,7 +261,9 @@
           this.compressor.release.setValueAtTime(0.16, now);
           this.masterGain.connect(this.compressor);
           this.compressor.connect(this.ctx.destination);
+          this.finalMixNode = this.compressor;
         }
+        this.recDest = null;
 
         this.drumBusGain = this.ctx.createGain();
         this.drumBusGain.gain.setValueAtTime(1.0, now);
@@ -356,6 +359,58 @@
           d.src.stop(now + 0.02);
         } catch (_) {}
       }
+    }
+
+    /**
+     * Limpa a cauda do Dub Echo antes da contagem regressiva de gravação
+     */
+    flushEchoTail() {
+      if (!this.ctx || !this.delayFeedback || !this.delayWet) return;
+      const now = this.ctx.currentTime;
+      try {
+        this.delayFeedback.gain.cancelScheduledValues(now);
+        this.delayWet.gain.cancelScheduledValues(now);
+        this.delayFeedback.gain.setValueAtTime(0, now);
+        this.delayWet.gain.setValueAtTime(0, now);
+        this.delayFeedback.gain.setValueAtTime(0.56, now + 0.25);
+        this.delayWet.gain.setValueAtTime(0.78, now + 0.25);
+      } catch (_) {}
+    }
+
+    /**
+     * Retorna o MediaStream limpo da saída mestre p/ MediaRecorder (PC, Android e iOS)
+     */
+    getOrCreateRecordingStream() {
+      if (!this.ctx) this.init();
+      if (!this.ctx || typeof this.ctx.createMediaStreamDestination !== 'function') {
+        return null;
+      }
+      if (!this.recDest && this.finalMixNode) {
+        this.recDest = this.ctx.createMediaStreamDestination();
+        this.finalMixNode.connect(this.recDest);
+      }
+      return this.recDest ? this.recDest.stream : null;
+    }
+
+    /**
+     * Toca o bipe da contagem 3-2-1 direto nos alto-falantes (fora do barramento de gravação!)
+     */
+    playCountInBeep(countNum) {
+      if (!this.ctx) this.init();
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const env = this.ctx.createGain();
+      const freq = countNum === 1 ? 880 : 659.25;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(0.14, now + 0.005);
+      env.gain.exponentialRampToValueAtTime(0.0008, now + 0.09);
+      osc.connect(env);
+      env.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.10);
     }
 
     setDrumVolume(val) {
