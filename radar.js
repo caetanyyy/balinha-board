@@ -39,7 +39,7 @@
   // Limites fixos e constantes de otimização mobile
   const MAX_HABITAT_ITEMS = 10;      // Limite fixo de 10 flores/tubarões no Jardim/Aquário
   const MAX_RADAR_SPRITES = 12;      // Limite máximo de sprites simultâneas renderizadas no radar
-  const MAX_RADAR_TARGETS = 48;      // Limite máximo de bolinhas pendentes no radar
+  const MAX_RANDOM_TARGETS = 36;     // Limite máximo de bolinhas aleatórias pendentes no radar
   const MAX_RADAR_PARTICLES = 32;    // Limite máximo de partículas no radar
   const MAX_HABITAT_PARTICLES = 18;  // Limite máximo de partículas/bolhas no habitat
   const FIXED_SPRITE_DURATION = 1.0; // Duração fixa de 1.0s para sprites no radar
@@ -254,6 +254,33 @@
     return out;
   }
 
+  /**
+   * Ajusta um array quando o usuário muda o TAMANHO DO LOOP (π = ½x, 2π = 1x, 4π = 2x):
+   * - Se aumentou (ex.: 1x -> 2x), duplica as linhas atuais abaixo ([...compasso1, ...compasso1])
+   *   mantendo exatamente a mesma velocidade de cada passo!
+   * - Se reduziu (ex.: 1x -> ½x ou 2x -> 1x), mantém a 1ª metade sem espremer/acelerar!
+   */
+  function resizeArrayByLoopLength(srcArr, targetLen, fallbackVal = 0) {
+    const srcLen = srcArr.length;
+    if (srcLen === targetLen) return [...srcArr];
+    if (targetLen < srcLen) {
+      return srcArr.slice(0, targetLen);
+    }
+    const out = new Array(targetLen).fill(fallbackVal);
+    if (srcLen === 0) return out;
+    for (let i = 0; i < targetLen; i++) {
+      out[i] = srcArr[i % srcLen];
+    }
+    return out;
+  }
+
+  function computeGridCols(baseSteps, totalSteps) {
+    if (baseSteps === 4) return totalSteps === 2 ? 2 : 4;
+    if (baseSteps === 8) return totalSteps === 4 ? 4 : 8;
+    if (baseSteps === 16) return 8;
+    return 16; // baseSteps === 32 -> 2 linhas de 16 em 1x, 4 linhas de 16 em 2x, 1 linha de 16 em ½x
+  }
+
   function hexToAbgr(hex) {
     const n = parseInt(hex.slice(1), 16);
     const r = (n >> 16) & 255;
@@ -305,11 +332,11 @@
         flowerDuration: FIXED_SPRITE_DURATION,
         paused: false,
         maxHabitatItems: MAX_HABITAT_ITEMS,
-        // Escala Musical Global
+        // Escala Musical Global (centro sempre grave -> borda aguda; padrão X3 + 2 oitavas)
         rootSemitone: 0,
         scaleKey: 'minor_pentatonic',
+        baseOctave: 3,
         octaves: 2,
-        lowAtCenter: true,
         // Drum Machine
         drumStyle: 'follow',
       };
@@ -322,7 +349,10 @@
       this.synthBrushType = 1;
       this.synthBrushNoteIdx = null;
 
-      // Os 3 Synths independentes (com stepNotes: null = AUTO, int = nota fixa da escala!)
+      // Os 3 Synths independentes:
+      // baseSteps = passos por volta de 2π (4, 8, 16, 32 -> define a velocidade/divisão fixa!)
+      // loopFactor = tamanho do loop (0.5 = π rad, 1 = 2π rad, 2 = 4π rad)
+      // rhythmSteps = baseSteps * loopFactor (total de botões/linhas na grade!)
       this.synths = [
         {
           synthIdx: 0,
@@ -333,6 +363,8 @@
           echoSend: 0.30,
           spawnMode: 'rhythm',
           rhythmPresetKey: 'house_piano_90s',
+          baseSteps: 16,
+          loopFactor: 1,
           rhythmSteps: 16,
           rhythmPattern: [...RHYTHM_PRESETS.house_piano_90s.pattern],
           stepNotes: new Array(16).fill(null),
@@ -351,6 +383,8 @@
           echoSend: 0.24,
           spawnMode: 'rhythm',
           rhythmPresetKey: 'uk_garage_2step',
+          baseSteps: 16,
+          loopFactor: 1,
           rhythmSteps: 16,
           rhythmPattern: [...RHYTHM_PRESETS.uk_garage_2step.pattern],
           stepNotes: new Array(16).fill(null),
@@ -369,6 +403,8 @@
           echoSend: 0.58,
           spawnMode: 'random',
           rhythmPresetKey: 'dub_offbeat',
+          baseSteps: 8,
+          loopFactor: 1,
           rhythmSteps: 8,
           rhythmPattern: adaptPatternToLength(RHYTHM_PRESETS.dub_offbeat.pattern, 8),
           stepNotes: new Array(8).fill(null),
@@ -380,7 +416,10 @@
         },
       ];
 
-      this.drumSteps = 16;
+      this.drumBaseSteps = 16;   // Passos por volta de 2π (4, 8, 16, 32)
+      this.drumLoopFactor = 1;   // 0.5 = π rad, 1 = 2π rad, 2 = 4π rad
+      this.drumSteps = 16;       // drumBaseSteps * drumLoopFactor
+      this.lastDrumGlobalStep = -1;
       this.selectedDrumSample = 'kick';
       this.drumTracks = {
         kick: new Array(16).fill(0),
@@ -896,19 +935,52 @@
       return -Math.log(1 - u);
     }
 
-    stepToAngle(stepIndex, totalSteps) {
-      return (this.northAngle + (stepIndex / totalSteps) * TWO_PI) % TWO_PI;
+    stepToAngle(stepIndex, totalSteps, loopFactor = 1) {
+      const loopSpan = loopFactor * TWO_PI;
+      return (this.northAngle + (stepIndex / totalSteps) * loopSpan) % TWO_PI;
     }
 
-    angleToNearestStep(angle, totalSteps) {
-      const rel = (angle - this.northAngle + TWO_PI) % TWO_PI;
-      const stepFloat = (rel / TWO_PI) * totalSteps;
-      return Math.round(stepFloat) % totalSteps;
+    getSynthStepRadarAngles(synth, stepIndex) {
+      const baseAng = this.stepToAngle(stepIndex, synth.rhythmSteps, synth.loopFactor);
+      if (synth.loopFactor === 0.5) {
+        return [baseAng, (baseAng + Math.PI) % TWO_PI];
+      }
+      return [baseAng];
     }
 
-    angleToCurrentStepFloor(angle, totalSteps) {
+    snapAngleToSynthStep(angle, synth) {
+      const totalSteps = synth.rhythmSteps;
+      const lf = synth.loopFactor || 1;
       const rel = (angle - this.northAngle + TWO_PI) % TWO_PI;
-      return Math.floor((rel / TWO_PI) * totalSteps) % totalSteps;
+
+      if (lf === 0.5) {
+        const halfOffset = rel >= Math.PI ? Math.PI : 0;
+        const relHalf = rel - halfOffset;
+        const sIdx = Math.round((relHalf / Math.PI) * totalSteps) % totalSteps;
+        const snappedAngle =
+          (this.northAngle + halfOffset + (sIdx / totalSteps) * Math.PI) % TWO_PI;
+        return { sIdx, snappedAngle };
+      }
+
+      if (lf === 2) {
+        const curRel = this.totalRadiansSwept % TWO_PI;
+        const ahead = (rel - curRel + TWO_PI) % TWO_PI;
+        const uPoint = this.totalRadiansSwept + ahead;
+        const phase4Pi = uPoint % (4 * Math.PI);
+        const sIdx = Math.round((phase4Pi / (4 * Math.PI)) * totalSteps) % totalSteps;
+        const snappedAngle = this.stepToAngle(sIdx, totalSteps, 2);
+        return { sIdx, snappedAngle };
+      }
+
+      const sIdx = Math.round((rel / TWO_PI) * totalSteps) % totalSteps;
+      const snappedAngle = this.stepToAngle(sIdx, totalSteps, 1);
+      return { sIdx, snappedAngle };
+    }
+
+    sweptToCurrentStepFloor(totalSteps, loopFactor = 1) {
+      const loopSpan = (loopFactor || 1) * TWO_PI;
+      const phase = this.totalRadiansSwept % loopSpan;
+      return Math.floor((phase / loopSpan) * totalSteps) % totalSteps;
     }
 
     resolveBaseDrumPresetKey(styleKey) {
@@ -944,7 +1016,9 @@
         const template = DRUM_PRESET_PATTERNS[resolved] || DRUM_PRESET_PATTERNS.house_4x4;
 
         DRUM_SAMPLES.forEach((sample) => {
-          this.drumTracks[sample] = adaptPatternToLength(template[sample], this.drumSteps);
+          // Adapta o preset de 1 volta (2π) p/ a divisão drumBaseSteps e duplica/corta conforme drumLoopFactor!
+          const oneTurn = adaptPatternToLength(template[sample], this.drumBaseSteps);
+          this.drumTracks[sample] = resizeArrayByLoopLength(oneTurn, this.drumSteps, 0);
         });
       }
 
@@ -953,17 +1027,43 @@
       }
     }
 
-    setDrumCompassoSteps(newSteps) {
-      if (newSteps === this.drumSteps) return;
-      this.drumSteps = newSteps;
+    setDrumCompassoSteps(newBaseSteps) {
+      if (newBaseSteps === this.drumBaseSteps) return;
+      this.drumBaseSteps = newBaseSteps;
+      const newTotal = Math.max(2, Math.round(this.drumBaseSteps * this.drumLoopFactor));
+      this.drumSteps = newTotal;
+
+      const drumStepRad = (this.drumLoopFactor * TWO_PI) / this.drumSteps;
+      this.lastDrumGlobalStep = Math.floor(this.totalRadiansSwept / drumStepRad);
 
       if (this.config.drumStyle === 'custom') {
         DRUM_SAMPLES.forEach((sample) => {
-          this.drumTracks[sample] = adaptPatternToLength(this.drumTracks[sample], newSteps);
+          this.drumTracks[sample] = adaptPatternToLength(this.drumTracks[sample], newTotal);
         });
       } else {
         this.applyDrumPreset(this.config.drumStyle, false);
       }
+
+      this.buildDrumStepGridUI();
+      this.syncDrumSequencerUI();
+    }
+
+    setDrumLoopFactor(newFactor) {
+      if (![0.5, 1, 2].includes(newFactor) || newFactor === this.drumLoopFactor) return;
+      this.drumLoopFactor = newFactor;
+      const newTotal = Math.max(2, Math.round(this.drumBaseSteps * this.drumLoopFactor));
+
+      DRUM_SAMPLES.forEach((sample) => {
+        this.drumTracks[sample] = resizeArrayByLoopLength(
+          this.drumTracks[sample],
+          newTotal,
+          0
+        );
+      });
+
+      this.drumSteps = newTotal;
+      const drumStepRad = (this.drumLoopFactor * TWO_PI) / this.drumSteps;
+      this.lastDrumGlobalStep = Math.floor(this.totalRadiansSwept / drumStepRad);
 
       this.buildDrumStepGridUI();
       this.syncDrumSequencerUI();
@@ -1096,9 +1196,57 @@
       this.interiorIndices = new Uint32Array(interiorList);
     }
 
+    clampScaleOctaveBounds() {
+      // Base permitida: 1..5 (X1..X5); oitavas acima: 1..4, nunca ultrapassando a oitava 6 (X6)!
+      this.config.baseOctave = Math.max(1, Math.min(5, this.config.baseOctave || 3));
+      const maxOctavesAbove = Math.min(4, 6 - this.config.baseOctave);
+      this.config.octaves = Math.max(1, Math.min(maxOctavesAbove, this.config.octaves || 2));
+      return maxOctavesAbove;
+    }
+
+    syncScaleOctaveSelectorsUI() {
+      const maxOctavesAbove = this.clampScaleOctaveBounds();
+      const rootKey = (NOTE_NAMES_PT[this.config.rootSemitone] || NOTE_NAMES_PT[0]).key;
+
+      const selectBaseOct = document.getElementById('select-base-octave');
+      if (selectBaseOct) {
+        const descByOct = {
+          1: 'Subgrave',
+          2: 'Grave',
+          3: 'Padrão',
+          4: 'Médio',
+          5: 'Agudo',
+        };
+        Array.from(selectBaseOct.options).forEach((opt) => {
+          const octVal = parseInt(opt.value, 10);
+          opt.textContent = `${rootKey}${octVal} (${descByOct[octVal] || ''})`;
+        });
+        selectBaseOct.value = String(this.config.baseOctave);
+      }
+
+      const selectOctaves = document.getElementById('select-octaves');
+      if (selectOctaves) {
+        Array.from(selectOctaves.options).forEach((opt) => {
+          const spanVal = parseInt(opt.value, 10);
+          const targetOct = this.config.baseOctave + spanVal;
+          if (spanVal <= maxOctavesAbove) {
+            opt.disabled = false;
+            opt.textContent = `+${spanVal} ${
+              spanVal === 1 ? 'Oitava' : 'Oitavas'
+            } (até ${rootKey}${targetOct})`;
+          } else {
+            opt.disabled = true;
+            opt.textContent = `+${spanVal} Oitavas (máx ${rootKey}6)`;
+          }
+        });
+        selectOctaves.value = String(this.config.octaves);
+      }
+    }
+
     rebuildScaleOrbits(snapExisting = true) {
+      this.syncScaleOctaveSelectorsUI();
       const scaleDef = MUSICAL_SCALES[this.config.scaleKey] || MUSICAL_SCALES.minor_pentatonic;
-      const baseOctave = this.config.octaves >= 3 ? 3 : 4;
+      const baseOctave = this.config.baseOctave;
       const baseMidi = (baseOctave + 1) * 12 + this.config.rootSemitone;
       const totalSemitones = this.config.octaves * 12;
 
@@ -1114,8 +1262,7 @@
         if (degreeIdx === -1) continue;
 
         const pitchNorm = s / totalSemitones;
-        const radialNorm = this.config.lowAtCenter ? pitchNorm : 1 - pitchNorm;
-        const r = MIN_NOTE_RADIUS + radialNorm * (MAX_NOTE_RADIUS - MIN_NOTE_RADIUS);
+        const r = MIN_NOTE_RADIUS + pitchNorm * (MAX_NOTE_RADIUS - MIN_NOTE_RADIUS);
         const midi = baseMidi + s;
         const freq = midiToFreq(midi);
 
@@ -1202,17 +1349,24 @@
 
         const deg2 = (deg + 2) % M;
         const wrap2 = Math.floor((deg + 2) / M) * 12;
-        const midi2 = midi1 + (intervals[deg2] + wrap2 - intervals[deg]);
+        let midi2 = midi1 + (intervals[deg2] + wrap2 - intervals[deg]);
 
         const deg3 = (deg + 4) % M;
         const wrap3 = Math.floor((deg + 4) / M) * 12;
-        const midi3 = midi1 + (intervals[deg3] + wrap3 - intervals[deg]);
+        let midi3 = midi1 + (intervals[deg3] + wrap3 - intervals[deg]);
+
+        // Acordes abaixo de C3 (MIDI 48): abre o voicing (+1 oitava na 3ª e 5ª) p/ não embolar o grave!
+        if (midi1 < 48) {
+          midi2 += 12;
+          midi3 += 12;
+        }
 
         return [midiToFreq(midi1), midiToFreq(midi2), midiToFreq(midi3)];
       }
 
-      const baseFreq = (targetOrNote && targetOrNote.freq) || 261.63;
-      return [baseFreq, baseFreq * 1.1892, baseFreq * 1.4983];
+      const baseFreq = (targetOrNote && targetOrNote.freq) || 130.81;
+      const openMult = baseFreq < 130 ? 2.0 : 1.0;
+      return [baseFreq, baseFreq * 1.1892 * openMult, baseFreq * 1.4983 * openMult];
     }
 
     rebuildRadarGrid() {
@@ -1260,29 +1414,32 @@
         for (let s = 0; s < curSynth.rhythmSteps; s++) {
           const val = curSynth.rhythmPattern[s];
           if (val <= 0) continue;
-          const ang = this.stepToAngle(s, curSynth.rhythmSteps);
-          const cosA = Math.cos(ang);
-          const sinA = Math.sin(ang);
+          const angles = this.getSynthStepRadarAngles(curSynth, s);
           const isChord = val >= 2;
 
-          for (let stepPx = minR; stepPx <= maxR; stepPx++) {
-            const targetType = isChord
-              ? stepPx % 3 === 0
-                ? 3
-                : 0
-              : stepPx % 4 === 0
-              ? 2
-              : 0;
-            if (targetType === 0) continue;
+          for (let aIdx = 0; aIdx < angles.length; aIdx++) {
+            const cosA = Math.cos(angles[aIdx]);
+            const sinA = Math.sin(angles[aIdx]);
 
-            const x = Math.floor(CENTER + cosA * stepPx);
-            const y = Math.floor(CENTER + sinA * stepPx);
-            if (x < 0 || x >= CANVAS_SIZE || y < 0 || y >= CANVAS_SIZE) continue;
-            const idx = y * CANVAS_SIZE + x;
-            const bType = this.basePixelType[idx];
-            if (bType === 0 || bType >= 4) continue;
-            if (targetType > this.pixelType[idx]) {
-              this.pixelType[idx] = targetType;
+            for (let stepPx = minR; stepPx <= maxR; stepPx++) {
+              const targetType = isChord
+                ? stepPx % 3 === 0
+                  ? 3
+                  : 0
+                : stepPx % 4 === 0
+                ? 2
+                : 0;
+              if (targetType === 0) continue;
+
+              const x = Math.floor(CENTER + cosA * stepPx);
+              const y = Math.floor(CENTER + sinA * stepPx);
+              if (x < 0 || x >= CANVAS_SIZE || y < 0 || y >= CANVAS_SIZE) continue;
+              const idx = y * CANVAS_SIZE + x;
+              const bType = this.basePixelType[idx];
+              if (bType === 0 || bType >= 4) continue;
+              if (targetType > this.pixelType[idx]) {
+                this.pixelType[idx] = targetType;
+              }
             }
           }
         }
@@ -1306,12 +1463,12 @@
         return best;
       }
 
-      const baseOctave = this.config.octaves >= 3 ? 3 : 4;
+      this.clampScaleOctaveBounds();
+      const baseOctave = this.config.baseOctave;
       const baseMidi = (baseOctave + 1) * 12 + this.config.rootSemitone;
       const totalSemitones = this.config.octaves * 12;
       const radialNorm = (clampedR - MIN_NOTE_RADIUS) / (MAX_NOTE_RADIUS - MIN_NOTE_RADIUS);
-      const pitchNorm = this.config.lowAtCenter ? radialNorm : 1 - pitchNorm;
-      const midiFloat = baseMidi + pitchNorm * totalSemitones;
+      const midiFloat = baseMidi + radialNorm * totalSemitones;
       const freq = midiToFreq(midiFloat);
 
       return {
@@ -1365,37 +1522,33 @@
       return this.scaleNotes[idx];
     }
 
-    hasPendingStep(synthIdx, stepIndex) {
+    getSynthStepRad(synth) {
+      return ((synth.loopFactor || 1) * TWO_PI) / synth.rhythmSteps;
+    }
+
+    hasPendingGlobalStep(synthIdx, globalStep) {
       for (let i = 0; i < this.targets.length; i++) {
         const t = this.targets[i];
-        if (t.synthIdx === synthIdx && t.rhythmStep === stepIndex) return true;
+        if (t.synthIdx === synthIdx && t.globalStep === globalStep) return true;
       }
       return false;
     }
 
-    spawnRhythmStep(synthIdx, stepIndex) {
+    spawnGlobalRhythmStep(synthIdx, globalStep) {
       const synth = this.synths[synthIdx];
       if (!synth || !synth.enabled) return;
 
+      const totalSteps = synth.rhythmSteps;
+      const stepIndex = ((globalStep % totalSteps) + totalSteps) % totalSteps;
       const level = synth.rhythmPattern[stepIndex] || 0;
       if (level <= 0) return;
-      if (this.hasPendingStep(synthIdx, stepIndex)) return;
+      if (this.hasPendingGlobalStep(synthIdx, globalStep)) return;
 
-      // Se o limite de alvos no radar estiver cheio, abre vaga removendo o alvo aleatório mais antigo
-      if (this.targets.length >= MAX_RADAR_TARGETS) {
-        const randIdx = this.targets.findIndex((t) => t.rhythmStep === null);
-        if (randIdx !== -1) {
-          this.targets.splice(randIdx, 1);
-        } else {
-          return;
-        }
-      }
-
-      const angle = this.stepToAngle(stepIndex, synth.rhythmSteps);
+      const stepRad = this.getSynthStepRad(synth);
+      const targetSwept = globalStep * stepRad;
+      const angle = (this.northAngle + targetSwept) % TWO_PI;
       const isChord = level >= 2;
 
-      // Se o usuário escolheu uma nota específica da escala para esta posição, usa ela;
-      // caso contrário (null), usa a opção de "Melodia das Batidas"!
       const fixedNoteIdx = synth.stepNotes[stepIndex];
       let noteInfo;
       if (
@@ -1409,10 +1562,18 @@
         noteInfo = this.pickNextMelodyNoteForSynth(synth);
       }
 
-      this._pushTarget(synthIdx, noteInfo, angle, stepIndex, isChord);
+      this._pushTarget(synthIdx, noteInfo, angle, stepIndex, isChord, globalStep, targetSwept);
     }
 
-    _pushTarget(synthIdx, noteInfo, angle, rhythmStep = null, isChord = false) {
+    _pushTarget(
+      synthIdx,
+      noteInfo,
+      angle,
+      rhythmStep = null,
+      isChord = false,
+      globalStep = null,
+      targetSwept = null
+    ) {
       const r = noteInfo.r;
       const x = CENTER + Math.cos(angle) * r;
       const y = CENTER + Math.sin(angle) * r;
@@ -1424,6 +1585,8 @@
         r,
         angle,
         rhythmStep,
+        globalStep,
+        targetSwept,
         isChord,
         midi: noteInfo.midi,
         scaleIdx: noteInfo.scaleIdx,
@@ -1437,24 +1600,34 @@
       this.stats.spawned++;
     }
 
-    populateRhythmStepsForSynth(synthIdx) {
+    populateRhythmStepsForSynth(synthIdx, onlyStepIndex = null) {
       const synth = this.synths[synthIdx];
       if (!synth) return;
 
-      this.targets = this.targets.filter(
-        (t) =>
-          t.synthIdx !== synthIdx ||
-          t.rhythmStep === null ||
-          (synth.enabled &&
-            t.rhythmStep < synth.rhythmSteps &&
-            synth.rhythmPattern[t.rhythmStep] > 0)
-      );
+      if (onlyStepIndex === null) {
+        this.targets = this.targets.filter(
+          (t) =>
+            t.synthIdx !== synthIdx ||
+            t.rhythmStep === null ||
+            (synth.enabled &&
+              t.rhythmStep < synth.rhythmSteps &&
+              synth.rhythmPattern[t.rhythmStep] > 0)
+        );
+      }
 
       if (!synth.enabled) return;
 
-      for (let s = 0; s < synth.rhythmSteps; s++) {
-        if (synth.rhythmPattern[s] > 0) {
-          this.spawnRhythmStep(synthIdx, s);
+      const stepRad = this.getSynthStepRad(synth);
+      const S = this.totalRadiansSwept;
+      const gStart = S === 0 ? 0 : Math.floor(S / stepRad) + 1;
+      const maxWindow = S === 0 ? TWO_PI - 0.0001 : S + TWO_PI - 0.02;
+      const gEnd = Math.floor(maxWindow / stepRad);
+
+      for (let g = gStart; g <= gEnd; g++) {
+        const sIdx = g % synth.rhythmSteps;
+        if (onlyStepIndex !== null && sIdx !== onlyStepIndex) continue;
+        if (synth.rhythmPattern[sIdx] > 0) {
+          this.spawnGlobalRhythmStep(synthIdx, g);
         }
       }
     }
@@ -1484,13 +1657,15 @@
       }
     }
 
-    setSynthCompassoSteps(synthIdx, newSteps) {
+    setSynthCompassoSteps(synthIdx, newBaseSteps) {
       const syn = this.synths[synthIdx];
-      if (!syn || syn.rhythmSteps === newSteps) return;
+      if (!syn || syn.baseSteps === newBaseSteps) return;
 
-      syn.rhythmPattern = adaptPatternToLength(syn.rhythmPattern, newSteps);
-      syn.stepNotes = adaptStepNotesToLength(syn.stepNotes, newSteps);
-      syn.rhythmSteps = newSteps;
+      syn.baseSteps = newBaseSteps;
+      const newTotal = Math.max(2, Math.round(syn.baseSteps * syn.loopFactor));
+      syn.rhythmPattern = adaptPatternToLength(syn.rhythmPattern, newTotal);
+      syn.stepNotes = adaptStepNotesToLength(syn.stepNotes, newTotal);
+      syn.rhythmSteps = newTotal;
 
       this.targets = this.targets.filter(
         (t) => !(t.synthIdx === synthIdx && t.rhythmStep !== null)
@@ -1503,12 +1678,45 @@
       this.audio.playUiClick(true);
     }
 
+    setSynthLoopFactor(synthIdx, newFactor) {
+      const syn = this.synths[synthIdx];
+      if (!syn || ![0.5, 1, 2].includes(newFactor) || syn.loopFactor === newFactor) return;
+
+      syn.loopFactor = newFactor;
+      const newTotal = Math.max(2, Math.round(syn.baseSteps * syn.loopFactor));
+      syn.rhythmPattern = resizeArrayByLoopLength(syn.rhythmPattern, newTotal, 0);
+      syn.stepNotes = resizeArrayByLoopLength(syn.stepNotes, newTotal, null);
+      syn.rhythmSteps = newTotal;
+
+      this.targets = this.targets.filter(
+        (t) => !(t.synthIdx === synthIdx && t.rhythmStep !== null)
+      );
+      if (syn.spawnMode !== 'random' && syn.enabled) {
+        this.populateRhythmStepsForSynth(synthIdx);
+      }
+
+      if (synthIdx === this.activeSynthIdx) {
+        this.syncActiveSynthUI();
+      }
+      this.audio.playUiClick(true);
+    }
+
+    countRandomTargets() {
+      let c = 0;
+      for (let i = 0; i < this.targets.length; i++) {
+        if (this.targets[i].rhythmStep === null) c++;
+      }
+      return c;
+    }
+
     spawnRandomTargetForSynth(synthIdx, customPos = null) {
       const synth = this.synths[synthIdx];
       if (!synth || !synth.enabled) return;
-      if (!customPos && this.targets.length >= MAX_RADAR_TARGETS) return;
-      if (customPos && this.targets.length >= MAX_RADAR_TARGETS) {
-        this.targets.shift();
+      const randCount = this.countRandomTargets();
+      if (!customPos && randCount >= MAX_RANDOM_TARGETS) return;
+      if (customPos && randCount >= MAX_RANDOM_TARGETS) {
+        const rIdx = this.targets.findIndex((t) => t.rhythmStep === null);
+        if (rIdx !== -1) this.targets.splice(rIdx, 1);
       }
 
       if (customPos) {
@@ -1519,8 +1727,8 @@
         if (angle < 0) angle += TWO_PI;
 
         if (synth.spawnMode === 'rhythm') {
-          const nearestStep = this.angleToNearestStep(angle, synth.rhythmSteps);
-          angle = this.stepToAngle(nearestStep, synth.rhythmSteps);
+          const snapped = this.snapAngleToSynthStep(angle, synth);
+          angle = snapped.snappedAngle;
         }
 
         const noteInfo = this.quantizeRadiusToScale(rawR);
@@ -1624,9 +1832,11 @@
       if (this.config.paused) return;
 
       const prevAngle = this.sweepAngle;
+      const prevSwept = this.totalRadiansSwept;
       const dTheta = this.config.sweepSpeedRadPerSec * dt;
       this.sweepAngle = (this.sweepAngle + dTheta) % TWO_PI;
       this.totalRadiansSwept += dTheta;
+      const newSwept = this.totalRadiansSwept;
 
       this.kickPulse = Math.max(0, this.kickPulse - dt * 6.5);
       for (let i = 0; i < DRUM_SAMPLES.length; i++) {
@@ -1634,13 +1844,18 @@
         this.drumLedTimers[k] = Math.max(0, this.drumLedTimers[k] - dt);
       }
 
-      // 0. Relógio Angular da Drum Machine
-      for (let ds = 0; ds < this.drumSteps; ds++) {
-        const dAng = this.stepToAngle(ds, this.drumSteps);
-        const relDrum = (dAng - prevAngle + TWO_PI) % TWO_PI;
-        if (relDrum <= dTheta || dTheta >= TWO_PI) {
-          this.triggerDrumStep(ds);
+      // 0. Relógio Angular Contínuo da Drum Machine (suporta π, 2π e 4π rad!)
+      const drumStepRad = (this.drumLoopFactor * TWO_PI) / this.drumSteps;
+      const curDrumGlobal = Math.floor(newSwept / drumStepRad);
+      if (this.lastDrumGlobalStep < 0) {
+        this.triggerDrumStep(0);
+        this.lastDrumGlobalStep = curDrumGlobal;
+      } else if (curDrumGlobal > this.lastDrumGlobalStep) {
+        const startG = Math.max(this.lastDrumGlobalStep + 1, curDrumGlobal - 8);
+        for (let g = startG; g <= curDrumGlobal; g++) {
+          this.triggerDrumStep(g % this.drumSteps);
         }
+        this.lastDrumGlobalStep = curDrumGlobal;
       }
 
       // 1. Detectar bolinhas cruzadas pela reta radial (compactação in-place)
@@ -1650,8 +1865,15 @@
         const t = this.targets[i];
         t.age += dt;
 
-        const relAngle = (t.angle - prevAngle + TWO_PI) % TWO_PI;
-        if (relAngle <= dTheta || dTheta >= TWO_PI) {
+        let isHit = false;
+        if (t.targetSwept !== null && t.targetSwept !== undefined) {
+          isHit = t.targetSwept <= newSwept;
+        } else {
+          const relAngle = (t.angle - prevAngle + TWO_PI) % TWO_PI;
+          isHit = relAngle <= dTheta || dTheta >= TWO_PI;
+        }
+
+        if (isHit) {
           this.transformTargetIntoEntity(t);
         } else {
           this.targets[wTargets++] = t;
@@ -1663,19 +1885,22 @@
       }
       this.targets.length = wTargets;
 
-      // 2. Reposição Rítmica e/ou Aleatória dos 3 Synths
-      const replPrev = (prevAngle + Math.PI) % TWO_PI;
+      // 2. Reposição Rítmica (π, 2π ou 4π rad no horizonte +π) e/ou Aleatória dos 3 Synths
+      const prevHorizon = prevSwept + Math.PI;
+      const newHorizon = newSwept + Math.PI;
+
       for (let sIdx = 0; sIdx < this.synths.length; sIdx++) {
         const syn = this.synths[sIdx];
         if (!syn.enabled) continue;
 
         if (syn.spawnMode === 'rhythm' || syn.spawnMode === 'hybrid') {
-          for (let s = 0; s < syn.rhythmSteps; s++) {
-            if (syn.rhythmPattern[s] <= 0) continue;
-            const sAngle = this.stepToAngle(s, syn.rhythmSteps);
-            const relRepl = (sAngle - replPrev + TWO_PI) % TWO_PI;
-            if (relRepl <= dTheta || dTheta >= TWO_PI) {
-              this.spawnRhythmStep(sIdx, s);
+          const stepRad = this.getSynthStepRad(syn);
+          const gPrev = Math.floor(prevHorizon / stepRad);
+          const gNew = Math.floor(newHorizon / stepRad);
+          if (gNew > gPrev) {
+            const startG = Math.max(gPrev + 1, gNew - 16);
+            for (let g = startG; g <= gNew; g++) {
+              this.spawnGlobalRhythmStep(sIdx, g);
             }
           }
         }
@@ -1958,15 +2183,19 @@
       if (curSynth.enabled && curSynth.spawnMode !== 'random') {
         for (let s = 0; s < curSynth.rhythmSteps; s++) {
           const val = curSynth.rhythmPattern[s];
-          const ang = this.stepToAngle(s, curSynth.rhythmSteps);
-          const tx = Math.round(CENTER + Math.cos(ang) * (RADAR_RADIUS - 2));
-          const ty = Math.round(CENTER + Math.sin(ang) * (RADAR_RADIUS - 2));
-          if (val >= 2) {
-            ctx.fillStyle = '#ffe066';
-            ctx.fillRect(tx - 1, ty - 1, 2, 2);
-          } else if (val === 1) {
-            ctx.fillStyle = curVis.fill;
-            ctx.fillRect(tx, ty, 1, 1);
+          if (val <= 0) continue;
+          const angles = this.getSynthStepRadarAngles(curSynth, s);
+          for (let aIdx = 0; aIdx < angles.length; aIdx++) {
+            const ang = angles[aIdx];
+            const tx = Math.round(CENTER + Math.cos(ang) * (RADAR_RADIUS - 2));
+            const ty = Math.round(CENTER + Math.sin(ang) * (RADAR_RADIUS - 2));
+            if (val >= 2) {
+              ctx.fillStyle = '#ffe066';
+              ctx.fillRect(tx - 1, ty - 1, 2, 2);
+            } else if (val === 1) {
+              ctx.fillStyle = curVis.fill;
+              ctx.fillRect(tx, ty, 1, 1);
+            }
           }
         }
       }
@@ -2012,11 +2241,6 @@
       if (headerStatus) {
         headerStatus.textContent = isShark ? 'MODO TUBARÕES ATIVO' : 'MODO FLORES ATIVO';
       }
-
-      const statBloomLabel = document.getElementById('label-bloomed');
-      if (statBloomLabel) {
-        statBloomLabel.textContent = isShark ? 'TUBARÕES DESCOBERTOS' : 'FLORES TOCADAS';
-      }
     }
 
     updateScaleSummaryUI() {
@@ -2040,13 +2264,9 @@
       notesPill.textContent = `NOTAS: ${noteNames.join(' · ')} (${this.scaleNotes.length} órbitas)`;
 
       if (this.scaleNotes.length >= 2) {
-        const innerNote = this.config.lowAtCenter
-          ? this.scaleNotes[0]
-          : this.scaleNotes[this.scaleNotes.length - 1];
-        const outerNote = this.config.lowAtCenter
-          ? this.scaleNotes[this.scaleNotes.length - 1]
-          : this.scaleNotes[0];
-        rangePill.textContent = `Centro: ${innerNote.label} → Borda: ${outerNote.label}`;
+        const innerNote = this.scaleNotes[0];
+        const outerNote = this.scaleNotes[this.scaleNotes.length - 1];
+        rangePill.textContent = `Centro (Grave): ${innerNote.label} → Borda (Agudo): ${outerNote.label}`;
       }
     }
 
@@ -2124,18 +2344,28 @@
       if (!container) return;
       const curSynth = this.getActiveSynth();
       const total = curSynth.rhythmSteps;
+      const cols = computeGridCols(curSynth.baseSteps, total);
+      const turn2StartRow =
+        curSynth.loopFactor === 2 ? Math.floor(curSynth.baseSteps / cols) : -1;
 
       container.innerHTML = '';
       container.dataset.synthColor = String(this.activeSynthIdx);
       container.dataset.steps = String(total);
+      container.dataset.cols = String(cols);
 
       this.stepButtons = [];
       for (let s = 0; s < total; s++) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'step-pad';
+        if (curSynth.loopFactor === 2 && s >= curSynth.baseSteps) {
+          btn.classList.add('is-turn2');
+          if (Math.floor(s / cols) === turn2StartRow) {
+            btn.classList.add('is-turn2-first-row');
+          }
+        }
         btn.dataset.step = String(s);
-        this.refreshStepButtonVisual(btn, s, total);
+        this.refreshStepButtonVisual(btn, s, cols);
 
         // Clique esquerdo: aplica (Nota escolhida ou AUTO + Nota Única ou Acorde) ou desliga se já for igual!
         btn.addEventListener('click', () => {
@@ -2171,7 +2401,14 @@
       this.lastHighlightedStep = -1;
     }
 
-    refreshStepButtonVisual(btn, stepIndex, totalSteps = this.getActiveSynth().rhythmSteps) {
+    refreshStepButtonVisual(
+      btn,
+      stepIndex,
+      cols = computeGridCols(
+        this.getActiveSynth().baseSteps,
+        this.getActiveSynth().rhythmSteps
+      )
+    ) {
       const curSynth = this.getActiveSynth();
       const val = curSynth.rhythmPattern[stepIndex] || 0;
       const fixedIdx = curSynth.stepNotes[stepIndex];
@@ -2187,13 +2424,14 @@
 
       const numLabel = String(stepIndex + 1).padStart(2, '0');
       const modeSym = val >= 2 ? '◆' : val === 1 ? '●' : '';
+      const compactCols = cols >= 16;
 
       if (hasFixed) {
         const nLabel = this.scaleNotes[fixedIdx].label;
-        btn.textContent = totalSteps >= 32 ? nLabel : `${nLabel}${modeSym}`;
+        btn.textContent = compactCols ? nLabel : `${nLabel}${modeSym}`;
         btn.title = `Passo ${numLabel}: ${nLabel} (${val >= 2 ? 'Acorde' : 'Nota Única'})`;
       } else {
-        btn.textContent = totalSteps >= 32 ? numLabel : `${numLabel}${modeSym}`;
+        btn.textContent = compactCols ? numLabel : `${numLabel}${modeSym}`;
         btn.title =
           val > 0
             ? `Passo ${numLabel}: AUTO / Melodia (${val >= 2 ? 'Acorde' : 'Nota Única'})`
@@ -2207,7 +2445,8 @@
       synth.stepNotes[stepIndex] = newLevel > 0 ? newNoteIdx : null;
 
       if (synthIdx === this.activeSynthIdx && this.stepButtons && this.stepButtons[stepIndex]) {
-        this.refreshStepButtonVisual(this.stepButtons[stepIndex], stepIndex, synth.rhythmSteps);
+        const cols = computeGridCols(synth.baseSteps, synth.rhythmSteps);
+        this.refreshStepButtonVisual(this.stepButtons[stepIndex], stepIndex, cols);
       }
 
       // Substitui o alvo pendente deste passo no radar com a nova nota/modo!
@@ -2216,7 +2455,7 @@
       );
 
       if (newLevel > 0 && synth.enabled) {
-        this.spawnRhythmStep(synthIdx, stepIndex);
+        this.populateRhythmStepsForSynth(synthIdx, stepIndex);
       }
 
       if (playPreview && newLevel > 0) {
@@ -2240,17 +2479,27 @@
       const container = document.getElementById('drum-step-grid');
       if (!container) return;
       const total = this.drumSteps;
+      const cols = computeGridCols(this.drumBaseSteps, total);
+      const turn2StartRow =
+        this.drumLoopFactor === 2 ? Math.floor(this.drumBaseSteps / cols) : -1;
 
       container.innerHTML = '';
       container.dataset.steps = String(total);
+      container.dataset.cols = String(cols);
 
       this.drumStepButtons = [];
       for (let s = 0; s < total; s++) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'step-pad drum-pad';
+        if (this.drumLoopFactor === 2 && s >= this.drumBaseSteps) {
+          btn.classList.add('is-turn2');
+          if (Math.floor(s / cols) === turn2StartRow) {
+            btn.classList.add('is-turn2-first-row');
+          }
+        }
         btn.dataset.step = String(s);
-        this.refreshDrumStepPadVisual(btn, s, total);
+        this.refreshDrumStepPadVisual(btn, s, cols);
 
         btn.addEventListener('click', () => {
           const curTrack = this.drumTracks[this.selectedDrumSample];
@@ -2271,12 +2520,16 @@
       this.lastDrumPlayhead = -1;
     }
 
-    refreshDrumStepPadVisual(btn, stepIndex, totalSteps = this.drumSteps) {
+    refreshDrumStepPadVisual(
+      btn,
+      stepIndex,
+      cols = computeGridCols(this.drumBaseSteps, this.drumSteps)
+    ) {
       const val = this.drumTracks[this.selectedDrumSample][stepIndex] || 0;
       btn.classList.toggle('is-active', val === 1);
       btn.classList.toggle('is-accent', val >= 2);
       const numLabel = String(stepIndex + 1).padStart(2, '0');
-      if (totalSteps >= 32) {
+      if (cols >= 16) {
         btn.textContent = numLabel;
       } else {
         btn.textContent = val >= 2 ? `${numLabel}◆` : val === 1 ? `${numLabel}●` : numLabel;
@@ -2293,7 +2546,8 @@
       }
 
       if (this.drumStepButtons && this.drumStepButtons[stepIndex]) {
-        this.refreshDrumStepPadVisual(this.drumStepButtons[stepIndex], stepIndex, this.drumSteps);
+        const cols = computeGridCols(this.drumBaseSteps, this.drumSteps);
+        this.refreshDrumStepPadVisual(this.drumStepButtons[stepIndex], stepIndex, cols);
       }
 
       this.syncDrumSampleButtonsUI();
@@ -2320,16 +2574,30 @@
       if (selectDrumStyle) selectDrumStyle.value = this.config.drumStyle;
 
       document.querySelectorAll('.drum-size-btn').forEach((btn) => {
-        btn.classList.toggle('active', parseInt(btn.dataset.drumSteps, 10) === this.drumSteps);
+        btn.classList.toggle(
+          'active',
+          parseInt(btn.dataset.drumSteps, 10) === this.drumBaseSteps
+        );
+      });
+
+      document.querySelectorAll('.drum-loop-btn').forEach((btn) => {
+        btn.classList.toggle(
+          'active',
+          Math.abs(parseFloat(btn.dataset.drumLoop) - this.drumLoopFactor) < 0.01
+        );
       });
 
       this.syncDrumSampleButtonsUI();
 
-      if (!this.drumStepButtons || this.drumStepButtons.length !== this.drumSteps) {
+      const cols = computeGridCols(this.drumBaseSteps, this.drumSteps);
+      if (
+        !this.drumStepButtons ||
+        this.drumStepButtons.length !== this.drumSteps
+      ) {
         this.buildDrumStepGridUI();
       } else {
         for (let s = 0; s < this.drumSteps; s++) {
-          this.refreshDrumStepPadVisual(this.drumStepButtons[s], s, this.drumSteps);
+          this.refreshDrumStepPadVisual(this.drumStepButtons[s], s, cols);
         }
       }
     }
@@ -2399,7 +2667,14 @@
       if (randomBox) randomBox.classList.toggle('is-hidden', syn.spawnMode === 'rhythm');
 
       document.querySelectorAll('.synth-size-btn').forEach((btn) => {
-        btn.classList.toggle('active', parseInt(btn.dataset.steps, 10) === syn.rhythmSteps);
+        btn.classList.toggle('active', parseInt(btn.dataset.steps, 10) === syn.baseSteps);
+      });
+
+      document.querySelectorAll('.synth-loop-btn').forEach((btn) => {
+        btn.classList.toggle(
+          'active',
+          Math.abs(parseFloat(btn.dataset.loopFactor) - syn.loopFactor) < 0.01
+        );
       });
 
       const selectRhythm = document.getElementById('select-rhythm');
@@ -2488,7 +2763,10 @@
       // 2. Playheads das grades: já só atualizam quando o índice do passo muda
       const curSynth = this.getActiveSynth();
       if (curSynth.spawnMode !== 'random' && this.stepButtons && this.stepButtons.length > 0) {
-        const curStep = this.angleToCurrentStepFloor(this.sweepAngle, curSynth.rhythmSteps);
+        const curStep = this.sweptToCurrentStepFloor(
+          curSynth.rhythmSteps,
+          curSynth.loopFactor
+        );
         if (curStep !== this.lastHighlightedStep) {
           if (
             this.lastHighlightedStep >= 0 &&
@@ -2504,7 +2782,10 @@
       }
 
       if (this.drumStepButtons && this.drumStepButtons.length > 0) {
-        const curDrumStep = this.angleToCurrentStepFloor(this.sweepAngle, this.drumSteps);
+        const curDrumStep = this.sweptToCurrentStepFloor(
+          this.drumSteps,
+          this.drumLoopFactor
+        );
         if (curDrumStep !== this.lastDrumPlayhead) {
           if (
             this.lastDrumPlayhead >= 0 &&
@@ -2519,26 +2800,10 @@
         }
       }
 
-      // 3. Textos de telemetria: atualizados a ~10 Hz e apenas se o texto mudou (zero reflow à toa!)
+      // 3. Contadores leves de interface (~10 Hz e apenas quando mudam!)
       this.hudTimer += dt;
       if (this.hudTimer < 0.10) return;
       this.hudTimer = 0;
-
-      const bearingDeg = Math.round((((this.sweepAngle * 180) / Math.PI) + 90) % 360);
-      this._setHudText(
-        'angle',
-        this.hudElements.angleRad,
-        `${this.sweepAngle.toFixed(2)} rad (${String(bearingDeg).padStart(3, '0')}°)`
-      );
-      this._setHudText(
-        'swept',
-        this.hudElements.sweptTotal,
-        `${this.totalRadiansSwept.toFixed(1)} rad`
-      );
-      this._setHudText('targets', this.hudElements.activeTargets, String(this.targets.length));
-      this._setHudText('bloomed', this.hudElements.bloomedCount, String(this.stats.bloomed));
-      this._setHudText('lastHit', this.hudElements.lastDetection, this.stats.lastDetectionText);
-      this._setHudText('species', this.hudElements.lastSpecies, this.stats.lastFlowerName);
 
       if (this.hudElements.gardenCount) {
         const activeArr =
@@ -2564,12 +2829,6 @@
 
     bindUI() {
       this.hudElements = {
-        angleRad: document.getElementById('stat-angle'),
-        sweptTotal: document.getElementById('stat-swept'),
-        activeTargets: document.getElementById('stat-targets'),
-        bloomedCount: document.getElementById('stat-bloomed'),
-        lastDetection: document.getElementById('stat-last-hit'),
-        lastSpecies: document.getElementById('stat-species'),
         expectedPerTurn: document.getElementById('expected-per-turn'),
         radarHint: document.getElementById('radar-hint'),
         gardenCount: document.getElementById('garden-count'),
@@ -2630,8 +2889,8 @@
         selectScale.appendChild(opt);
       });
 
+      const selectBaseOctave = document.getElementById('select-base-octave');
       const selectOctaves = document.getElementById('select-octaves');
-      const btnDirection = document.getElementById('btn-direction');
 
       selectRoot.addEventListener('change', (e) => {
         this.config.rootSemitone = parseInt(e.target.value, 10) || 0;
@@ -2647,20 +2906,22 @@
         this.syncAudioButtonState();
       });
 
+      selectBaseOctave.addEventListener('change', (e) => {
+        this.config.baseOctave = parseInt(e.target.value, 10) || 3;
+        this.clampScaleOctaveBounds();
+        this.rebuildScaleOrbits(true);
+        this.audio.playScalePreview(this.scaleNotes);
+        this.syncAudioButtonState();
+      });
+
       selectOctaves.addEventListener('change', (e) => {
         this.config.octaves = parseInt(e.target.value, 10) || 2;
+        this.clampScaleOctaveBounds();
         this.rebuildScaleOrbits(true);
         this.audio.playUiClick(true);
       });
 
-      btnDirection.addEventListener('click', () => {
-        this.config.lowAtCenter = !this.config.lowAtCenter;
-        btnDirection.textContent = this.config.lowAtCenter
-          ? 'RETA: CENTRO GRAVE → BORDA AGUDO'
-          : 'RETA: CENTRO AGUDO → BORDA GRAVE';
-        this.rebuildScaleOrbits(true);
-        this.audio.playUiClick(this.config.lowAtCenter);
-      });
+      this.syncScaleOctaveSelectorsUI();
 
       // 3 Abas de Synth
       document.querySelectorAll('.synth-tab-select').forEach((btn) => {
@@ -2684,6 +2945,27 @@
       const btnSynthEnable = document.getElementById('btn-synth-enable');
       btnSynthEnable.addEventListener('click', () => {
         this.toggleSynthPower(this.activeSynthIdx);
+      });
+
+      const btnSynthClear = document.getElementById('btn-synth-clear');
+      btnSynthClear.addEventListener('click', () => {
+        const syn = this.getActiveSynth();
+        syn.rhythmPattern.fill(0);
+        syn.stepNotes.fill(null);
+        this.targets = this.targets.filter((t) => t.synthIdx !== this.activeSynthIdx);
+        this.syncActiveSynthUI();
+        this.audio.playUiClick(false);
+      });
+
+      btnSynthClear.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        this.synths.forEach((syn) => {
+          syn.rhythmPattern.fill(0);
+          syn.stepNotes.fill(null);
+        });
+        this.targets = [];
+        this.syncActiveSynthUI();
+        this.audio.playUiClick(false);
       });
 
       // Seletor Nota Única (●) vs Acorde (◆) e botão Reset Notas -> AUTO
@@ -2723,11 +3005,18 @@
         this.audio.playUiClick(false);
       });
 
-      // Tamanho do Compasso (4, 8, 16, 32) de cada Synth
+      // Tamanho do Compasso (4, 8, 16, 32) e Tamanho Angular do Loop (π, 2π, 4π) de cada Synth
       document.querySelectorAll('.synth-size-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const newSteps = parseInt(btn.dataset.steps, 10);
           this.setSynthCompassoSteps(this.activeSynthIdx, newSteps);
+        });
+      });
+
+      document.querySelectorAll('.synth-loop-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const newFactor = parseFloat(btn.dataset.loopFactor);
+          this.setSynthLoopFactor(this.activeSynthIdx, newFactor);
         });
       });
 
@@ -2826,7 +3115,8 @@
         const preset = RHYTHM_PRESETS[key];
         if (!preset) return;
         syn.rhythmPresetKey = key;
-        syn.rhythmPattern = adaptPatternToLength(preset.pattern, syn.rhythmSteps);
+        const oneTurn = adaptPatternToLength(preset.pattern, syn.baseSteps);
+        syn.rhythmPattern = resizeArrayByLoopLength(oneTurn, syn.rhythmSteps, 0);
         syn.stepNotes = new Array(syn.rhythmSteps).fill(null);
 
         this.targets = this.targets.filter(
@@ -2913,6 +3203,14 @@
         btn.addEventListener('click', () => {
           const newSteps = parseInt(btn.dataset.drumSteps, 10);
           this.setDrumCompassoSteps(newSteps);
+          this.audio.playUiClick(true);
+        });
+      });
+
+      document.querySelectorAll('.drum-loop-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const newFactor = parseFloat(btn.dataset.drumLoop);
+          this.setDrumLoopFactor(newFactor);
           this.audio.playUiClick(true);
         });
       });
@@ -3078,10 +3376,10 @@
           let snappedAngle;
           let stepInfo = '';
           if (curSynth.spawnMode === 'rhythm') {
-            const sIdx = this.angleToNearestStep(angle, curSynth.rhythmSteps);
-            snappedAngle = this.stepToAngle(sIdx, curSynth.rhythmSteps);
+            const snapped = this.snapAngleToSynthStep(angle, curSynth);
+            snappedAngle = snapped.snappedAngle;
             angle = snappedAngle;
-            stepInfo = ` • PASSO ${String(sIdx + 1).padStart(2, '0')}`;
+            stepInfo = ` • PASSO ${String(snapped.sIdx + 1).padStart(2, '0')}`;
           }
 
           const snapped = this.quantizeRadiusToScale(dist);

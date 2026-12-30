@@ -886,17 +886,19 @@
       }, Math.ceil((approxDur + 0.12) * 1000));
     }
 
-    _toBassRegister(freqHz, maxHz = 240, minHz = 46) {
+    _toBassRegister(freqHz) {
+      // Preserva fielmente a oitava escolhida pelo usuário (desde C1/C2 até C6!)
       let f = freqHz;
-      while (f > maxHz) f *= 0.5;
-      while (f < minHz) f *= 2.0;
+      while (f > 2200) f *= 0.5;
+      while (f < 30) f *= 2.0;
       return f;
     }
 
-    _toMidRegister(freqHz, maxHz = 560, minHz = 165) {
+    _toMidRegister(freqHz) {
+      // Preserva fielmente a oitava escolhida pelo usuário (desde C1/C2 até C6!)
       let f = freqHz;
-      while (f > maxHz) f *= 0.5;
-      while (f < minHz) f *= 2.0;
+      while (f > 3200) f *= 0.5;
+      while (f < 30) f *= 2.0;
       return f;
     }
 
@@ -1024,7 +1026,7 @@
       const volume = Math.max(0, Math.min(1.25, (synthPatch && synthPatch.volume) ?? 0.9));
       if (volume <= 0.001) return;
 
-      const freq = Math.max(45, Math.min(4200, freqHz));
+      const freq = Math.max(28, Math.min(4200, freqHz));
       const triad =
         chordFreqs && chordFreqs.length >= 3
           ? chordFreqs
@@ -1637,7 +1639,7 @@
         }
 
         case 'dub_chord': {
-          const factor = voices[0] > 480 ? 0.5 : 1.0;
+          const factor = voices[0] > 2200 ? 0.5 : 1.0;
           const filter = this.ctx.createBiquadFilter();
           const env = this.ctx.createGain();
 
@@ -1669,7 +1671,7 @@
         }
 
         case 'dub_pad': {
-          const factor = voices[0] > 440 ? 0.5 : 1.0;
+          const factor = voices[0] > 2200 ? 0.5 : 1.0;
           const filter = this.ctx.createBiquadFilter();
           const lfo = this.ctx.createOscillator();
           const lfoGain = this.ctx.createGain();

@@ -76,33 +76,6 @@
         </div>
 
         <p class="radar-hint" id="radar-hint">PASSE O MOUSE OU CLIQUE NO RADAR PARA PLANTAR NOTAS!</p>
-
-        <!-- Barra de Telemetria Compacta abaixo do Radar -->
-        <div class="telemetry-strip">
-          <div class="stat-box">
-            <span class="stat-label">ÂNGULO</span>
-            <span class="stat-value" id="stat-angle">0.00 rad</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-label">VARRIDO</span>
-            <span class="stat-value" id="stat-swept">0.0 rad</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-label">BOLINHAS</span>
-            <span class="stat-value highlight" id="stat-targets">0</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-label" id="label-bloomed">FLORES TOCADAS</span>
-            <span class="stat-value highlight-bloom" id="stat-bloomed">0</span>
-          </div>
-          <div class="stat-box wide">
-            <div class="last-contact-row">
-              <span class="stat-label">ÚLTIMA NOTA:</span>
-              <span class="stat-value highlight-bloom" id="stat-last-hit">AGUARDANDO...</span>
-              <span class="flower-tag" id="stat-species">---</span>
-            </div>
-          </div>
-        </div>
       </section>
 
       <!-- Coluna Direita: Escala Global -> 3 Abas de Synth -> Ritmo/Posição -> Bateria & Sistema -->
@@ -119,23 +92,33 @@
               <label for="select-scale">ESCALA MUSICAL</label>
               <select id="select-scale" class="retro-select"></select>
             </div>
+          </div>
+
+          <div class="scale-octave-grid">
             <div class="field-cell">
-              <label for="select-octaves">OITAVAS</label>
+              <label for="select-base-octave">INÍCIO (MAIS BAIXA)</label>
+              <select id="select-base-octave" class="retro-select">
+                <option value="1">C1 (Subgrave)</option>
+                <option value="2">C2 (Grave)</option>
+                <option value="3" selected>C3 (Padrão)</option>
+                <option value="4">C4 (Médio)</option>
+                <option value="5">C5 (Agudo)</option>
+              </select>
+            </div>
+            <div class="field-cell">
+              <label for="select-octaves">OITAVAS ACIMA (MÁX 4 / C6)</label>
               <select id="select-octaves" class="retro-select">
-                <option value="1">1 Oitava</option>
-                <option value="2" selected>2 Oitavas</option>
-                <option value="3">3 Oitavas</option>
+                <option value="1">+1 Oitava (até C4)</option>
+                <option value="2" selected>+2 Oitavas (até C5)</option>
+                <option value="3">+3 Oitavas (até C6)</option>
+                <option value="4" disabled>+4 Oitavas (máx C6)</option>
               </select>
             </div>
           </div>
 
-          <button type="button" id="btn-direction" class="retro-btn full-width-btn">
-            RETA: CENTRO GRAVE → BORDA AGUDO
-          </button>
-
           <div class="scale-readout">
             <div id="scale-notes-preview" class="scale-notes-line">NOTAS: C · D# · F · G · A#</div>
-            <div id="scale-freq-range" class="scale-range-line">Centro: C4 → Borda: C6</div>
+            <div id="scale-freq-range" class="scale-range-line">Centro (Grave): C3 → Borda (Agudo): C5</div>
           </div>
         </section>
 
@@ -179,6 +162,14 @@
               <div class="field-cell synth-timbre-cell">
                 <select id="select-timbre" class="retro-select" aria-label="Timbre do Synth"></select>
               </div>
+              <button
+                type="button"
+                id="btn-synth-clear"
+                class="retro-btn action-plum synth-clear-btn"
+                title="Clique: limpa os passos deste Synth | Botão direito: limpa os 3 Synths"
+              >
+                LIMPAR PEÇA
+              </button>
             </div>
 
             <div class="synth-macros-trio">
@@ -284,12 +275,41 @@
 
               <div class="step-grid-header">
                 <div class="compasso-size-bar">
-                  <span>COMPASSO:</span>
-                  <div class="size-pills" role="group" aria-label="Tamanho do compasso do Synth">
+                  <span>DIVISÃO (2π):</span>
+                  <div class="size-pills" role="group" aria-label="Passos por volta de 2π do Synth">
                     <button type="button" class="size-pill synth-size-btn" data-steps="4">4</button>
                     <button type="button" class="size-pill synth-size-btn" data-steps="8">8</button>
                     <button type="button" class="size-pill synth-size-btn active" data-steps="16">16</button>
                     <button type="button" class="size-pill synth-size-btn" data-steps="32">32</button>
+                  </div>
+                </div>
+                <div class="compasso-size-bar">
+                  <span>LOOP:</span>
+                  <div class="size-pills" role="group" aria-label="Tamanho do loop em radianos (π, 2π ou 4π)">
+                    <button
+                      type="button"
+                      class="size-pill loop-pill synth-loop-btn"
+                      data-loop-factor="0.5"
+                      title="Metade (π rad): metade dos passos/linhas no mesmo ritmo"
+                    >
+                      π (½x)
+                    </button>
+                    <button
+                      type="button"
+                      class="size-pill loop-pill synth-loop-btn active"
+                      data-loop-factor="1"
+                      title="Normal (2π rad): 1 volta padrão"
+                    >
+                      2π (1x)
+                    </button>
+                    <button
+                      type="button"
+                      class="size-pill loop-pill synth-loop-btn"
+                      data-loop-factor="2"
+                      title="Dobro (4π rad): cria as linhas da 2ª volta abaixo no mesmo ritmo"
+                    >
+                      4π (2x)
+                    </button>
                   </div>
                 </div>
                 <span class="step-legend">Esq.: Aplicar/Off | Dir.: ●/◆</span>
@@ -413,12 +433,41 @@
             <!-- Tamanho do Compasso + Grade de Passos da Bateria -->
             <div class="step-grid-header">
               <div class="compasso-size-bar">
-                <span>COMPASSO BATERIA:</span>
-                <div class="size-pills" role="group" aria-label="Tamanho do compasso da bateria">
+                <span>DIVISÃO (2π):</span>
+                <div class="size-pills" role="group" aria-label="Passos por volta de 2π da bateria">
                   <button type="button" class="size-pill drum-size-btn" data-drum-steps="4">4</button>
                   <button type="button" class="size-pill drum-size-btn" data-drum-steps="8">8</button>
                   <button type="button" class="size-pill drum-size-btn active" data-drum-steps="16">16</button>
                   <button type="button" class="size-pill drum-size-btn" data-drum-steps="32">32</button>
+                </div>
+              </div>
+              <div class="compasso-size-bar">
+                <span>LOOP:</span>
+                <div class="size-pills" role="group" aria-label="Tamanho do loop da bateria em radianos (π, 2π ou 4π)">
+                  <button
+                    type="button"
+                    class="size-pill loop-pill drum-loop-btn"
+                    data-drum-loop="0.5"
+                    title="Metade (π rad): metade dos passos/linhas no mesmo ritmo"
+                  >
+                    π (½x)
+                  </button>
+                  <button
+                    type="button"
+                    class="size-pill loop-pill drum-loop-btn active"
+                    data-drum-loop="1"
+                    title="Normal (2π rad): 1 volta padrão"
+                  >
+                    2π (1x)
+                  </button>
+                  <button
+                    type="button"
+                    class="size-pill loop-pill drum-loop-btn"
+                    data-drum-loop="2"
+                    title="Dobro (4π rad): cria as linhas da 2ª volta abaixo no mesmo ritmo"
+                  >
+                    4π (2x)
+                  </button>
                 </div>
               </div>
               <span class="step-legend">Clique: ● | Dir.: ◆ Eco</span>
