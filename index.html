@@ -27,11 +27,7 @@
 <body>
   <main class="console-shell">
     <header class="console-header">
-      <div class="header-badge">3X MULTI-SYNTH // 909 // 16-BIT</div>
       <h1>BALINHA BOARD</h1>
-      <div class="header-status">
-        <span class="led-dot"></span> <span id="header-status-text">MODO FLORES ATIVO</span>
-      </div>
     </header>
 
     <div class="console-body">
@@ -49,10 +45,6 @@
         <div class="garden-frame">
           <div class="garden-topbar">
             <span class="garden-title" id="habitat-title">JARDIM DAS DESCOBERTAS</span>
-            <div class="garden-meta">
-              <span class="sr-label">MÁX FIXO:</span>
-              <span class="garden-counter" id="garden-count">0 / 10</span>
-            </div>
           </div>
           <div class="garden-canvas-wrap">
             <canvas id="garden-canvas" width="256" height="56"></canvas>
@@ -76,6 +68,40 @@
         </div>
 
         <p class="radar-hint" id="radar-hint">PASSE O MOUSE OU CLIQUE NO RADAR PARA PLANTAR NOTAS!</p>
+
+        <!-- Andamento (BPM) & Transporte Global: abaixo do radar e acima da Escala Global -->
+        <div class="retro-card transport-under-radar">
+          <div class="speed-single-row">
+            <div class="control-group compact">
+              <div class="label-row">
+                <label for="input-speed">ANDAMENTO</label>
+                <span class="val-badge" id="val-speed">120 BPM (3.14 rad/s)</span>
+              </div>
+              <input
+                type="range"
+                id="input-speed"
+                min="0.40"
+                max="6.28"
+                step="0.02"
+                value="3.14"
+              />
+            </div>
+          </div>
+
+          <div class="button-matrix">
+            <button type="button" id="btn-audio" class="retro-btn is-on">CLIQUE P/ SOM</button>
+            <button type="button" id="btn-pause" class="retro-btn">PAUSAR RADAR</button>
+            <button
+              type="button"
+              id="btn-restart"
+              class="retro-btn action-pink"
+              title="Reinicia todos os compassos do início (000° N) sem apagar padrões ou notas"
+            >
+              ↺ REINICIAR
+            </button>
+            <button type="button" id="btn-clear" class="retro-btn action-plum">ZERAR TUDO</button>
+          </div>
+        </div>
       </section>
 
       <!-- Coluna Direita: Escala Global -> 3 Abas de Synth -> Ritmo/Posição -> Bateria & Sistema -->
@@ -106,12 +132,13 @@
               </select>
             </div>
             <div class="field-cell">
-              <label for="select-octaves">OITAVAS ACIMA (MÁX 4 / C6)</label>
+              <label for="select-octaves">OITAVAS ACIMA (MÁX 5 / C6)</label>
               <select id="select-octaves" class="retro-select">
                 <option value="1">+1 Oitava (até C4)</option>
                 <option value="2" selected>+2 Oitavas (até C5)</option>
                 <option value="3">+3 Oitavas (até C6)</option>
                 <option value="4" disabled>+4 Oitavas (máx C6)</option>
+                <option value="5" disabled>+5 Oitavas (máx C6)</option>
               </select>
             </div>
           </div>
@@ -119,6 +146,36 @@
           <div class="scale-readout">
             <div id="scale-notes-preview" class="scale-notes-line">NOTAS: C · D# · F · G · A#</div>
             <div id="scale-freq-range" class="scale-range-line">Centro (Grave): C3 → Borda (Agudo): C5</div>
+          </div>
+        </section>
+
+        <!-- 1.5 LIVE SET: 3 QUADRADINHOS DE PRESET (3 Synths + Drum Machine c/ troca no fim do compasso) -->
+        <section class="retro-card live-scenes-card" aria-label="Presets de Live Set">
+          <div class="live-scenes-header">
+            <span class="live-scenes-title">LIVE SET // PRESETS</span>
+            <span id="live-scene-status" class="live-scene-status">NO AR: #1</span>
+            <button
+              type="button"
+              id="btn-copy-scene"
+              class="note-reset-btn copy-scene-btn"
+              title="Copia os 3 Synths e a Bateria do Preset que está tocando agora para o quadradinho selecionado"
+            >
+              COPIAR DO ATIVO
+            </button>
+          </div>
+          <div class="live-scenes-grid" role="tablist" aria-label="Quadradinhos de Preset 1, 2 e 3">
+            <button type="button" class="scene-square-btn is-playing is-editing" data-scene="0">
+              <span class="scene-sq-num">1</span>
+              <span class="scene-sq-state" data-scene-badge="0">● NO AR</span>
+            </button>
+            <button type="button" class="scene-square-btn" data-scene="1">
+              <span class="scene-sq-num">2</span>
+              <span class="scene-sq-state" data-scene-badge="1">PRONTO</span>
+            </button>
+            <button type="button" class="scene-square-btn" data-scene="2">
+              <span class="scene-sq-num">3</span>
+              <span class="scene-sq-state" data-scene-badge="2">PRONTO</span>
+            </button>
           </div>
         </section>
 
@@ -364,9 +421,9 @@
           </div>
         </section>
 
-        <!-- 3. DRUM MACHINE (909/808) & SISTEMA GLOBAL -->
+        <!-- 3. DRUM MACHINE (909/808) -->
         <section class="retro-card">
-          <h2 class="card-title">DRUM MACHINE &amp; SISTEMA GLOBAL</h2>
+          <h2 class="card-title">DRUM MACHINE</h2>
 
           <div class="drum-machine-box">
             <div class="drum-header-row">
@@ -473,35 +530,6 @@
               <span class="step-legend">Clique: ● | Dir.: ◆ Eco</span>
             </div>
             <div id="drum-step-grid" class="step-grid drum-step-grid" data-steps="16" aria-label="Compasso da bateria"></div>
-          </div>
-
-          <div class="speed-single-row">
-            <div class="control-group compact">
-              <div class="label-row">
-                <label for="input-speed">ANDAMENTO</label>
-                <div class="speed-badges-group">
-                  <span class="val-badge muted-badge">SPRITE: 1.0s FIXO</span>
-                  <span class="val-badge" id="val-speed">120 BPM (3.14 rad/s)</span>
-                </div>
-              </div>
-              <input
-                type="range"
-                id="input-speed"
-                min="0.40"
-                max="6.28"
-                step="0.02"
-                value="3.14"
-              />
-            </div>
-          </div>
-
-          <div class="button-matrix">
-            <button type="button" id="btn-audio" class="retro-btn is-on">CLIQUE P/ SOM</button>
-            <button type="button" id="btn-dither" class="retro-btn is-on">DITHER BAYER: ON</button>
-            <button type="button" id="btn-stealth" class="retro-btn is-on">BOLINHAS: VISÍVEIS</button>
-            <button type="button" id="btn-pause" class="retro-btn">PAUSAR RADAR</button>
-            <button type="button" id="btn-seed" class="retro-btn action-pink">+5 NOTAS (S1)</button>
-            <button type="button" id="btn-clear" class="retro-btn action-plum">ZERAR TUDO</button>
           </div>
         </section>
       </aside>

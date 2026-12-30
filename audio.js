@@ -182,6 +182,7 @@
       );
       this.maxVoices = this.isMobile ? 12 : 24;
       this.activeVoices = [];
+      this.activeDrumSources = [];
       this.bakedDrums = {};
       this.bakingKits = new Set();
 
@@ -252,7 +253,7 @@
         }
 
         this.drumBusGain = this.ctx.createGain();
-        this.drumBusGain.gain.setValueAtTime(this.drumVolume, now);
+        this.drumBusGain.gain.setValueAtTime(1.0, now);
         this.drumBusGain.connect(this.masterGain);
 
         this.delayInput = this.ctx.createGain();
@@ -313,11 +314,42 @@
       return this.enabled;
     }
 
+    /**
+     * Cancela notas/batidas pré-agendadas no futuro próximo (usado ao clicar em Pausar / Reiniciar)
+     */
+    cancelPendingLookahead() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+
+      while (this.activeVoices.length > 0) {
+        const v = this.activeVoices.pop();
+        if (v && !v.cleaned) {
+          v.cleaned = true;
+          try {
+            v.vGain.gain.cancelScheduledValues(now);
+            v.vGain.gain.setTargetAtTime(0.0001, now, 0.006);
+            setTimeout(() => {
+              try {
+                v.vGain.disconnect();
+                if (v.send) v.send.disconnect();
+              } catch (_) {}
+            }, 35);
+          } catch (_) {}
+        }
+      }
+
+      while (this.activeDrumSources.length > 0) {
+        const d = this.activeDrumSources.pop();
+        try {
+          d.env.gain.cancelScheduledValues(now);
+          d.env.gain.setTargetAtTime(0.0001, now, 0.005);
+          d.src.stop(now + 0.02);
+        } catch (_) {}
+      }
+    }
+
     setDrumVolume(val) {
       this.drumVolume = Math.max(0, Math.min(1.25, val));
-      if (this.drumBusGain && this.ctx) {
-        this.drumBusGain.gain.setTargetAtTime(this.drumVolume, this.ctx.currentTime, 0.02);
-      }
     }
 
     syncDelayToSweep(sweepSpeedRadPerSec, beatsPerBar = 4) {
@@ -575,8 +607,22 @@
       });
     }
 
-    playDrumHit(piece, velocity = 1.0, sendToDubEcho = false, whenTime = null) {
-      if (!this.enabled || !this.drumEnabled || this.drumVolume <= 0.001) return;
+    playDrumHit(
+      piece,
+      velocity = 1.0,
+      sendToDubEcho = false,
+      whenTime = null,
+      drumOverride = null
+    ) {
+      const dEnabled =
+        drumOverride && drumOverride.enabled !== undefined
+          ? drumOverride.enabled
+          : this.drumEnabled;
+      const dVol =
+        drumOverride && drumOverride.volume !== undefined
+          ? drumOverride.volume
+          : this.drumVolume;
+      if (!this.enabled || !dEnabled || dVol <= 0.001) return;
       if (!this.ctx) this.init();
       if (!this.ctx || this.ctx.state !== 'running') return;
 
@@ -584,8 +630,9 @@
         whenTime !== null && whenTime > this.ctx.currentTime
           ? whenTime
           : this.ctx.currentTime;
-      const kit = this.drumKit;
+      const kit = (drumOverride && drumOverride.kit) || this.drumKit;
       this._ensureDrumKitBaked(kit);
+      const effVel = velocity * dVol;
 
       // Choke realista do Open Hi-Hat quando o Closed Hi-Hat toca
       if (piece === 'ch' && this.lastOpenHatEnv) {
@@ -601,14 +648,14 @@
         const src = this.ctx.createBufferSource();
         src.buffer = baked.buffer;
         const env = this.ctx.createGain();
-        env.gain.setValueAtTime(velocity, now);
+        env.gain.setValueAtTime(effVel, now);
         src.connect(env);
         env.connect(this.drumBusGain);
 
         let echoSendNode = null;
         if (sendToDubEcho && baked.echoAmt > 0 && this.delayInput) {
           echoSendNode = this.ctx.createGain();
-          echoSendNode.gain.setValueAtTime(baked.echoAmt * 0.45 * this.drumVolume, now);
+          echoSendNode.gain.setValueAtTime(baked.echoAmt * 0.45, now);
           env.connect(echoSendNode);
           echoSendNode.connect(this.delayInput);
         }
@@ -617,7 +664,12 @@
           this.lastOpenHatEnv = env;
         }
 
+        const drumEntry = { src, env };
+        this.activeDrumSources.push(drumEntry);
+
         src.onended = () => {
+          const dIdx = this.activeDrumSources.indexOf(drumEntry);
+          if (dIdx !== -1) this.activeDrumSources.splice(dIdx, 1);
           try {
             src.disconnect();
             env.disconnect();
@@ -633,12 +685,13 @@
       }
 
       const out = this.drumBusGain;
+      velocity = effVel;
 
       const routeDrum = (node, echoAmt = 0) => {
         node.connect(out);
         if (sendToDubEcho && echoAmt > 0 && this.delayInput) {
           const s = this.ctx.createGain();
-          s.gain.setValueAtTime(echoAmt * 0.45 * this.drumVolume, now);
+          s.gain.setValueAtTime(echoAmt * 0.45, now);
           node.connect(s);
           s.connect(this.delayInput);
         }
