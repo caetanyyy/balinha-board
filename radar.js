@@ -46,7 +46,8 @@
 
   const ANGLE_QUANT_SIZE = 4096;
   const ANGLE_QUANT_MASK = 4095;
-  const MIN_RENDER_INTERVAL_MS = 1000 / 60 - 0.8; // Trava renderização em ~60fps (poupa telas 120Hz)
+  const AUDIO_LOOKAHEAD_SEC = 0.095; // Agenda áudio ~95ms adiantado no clock de hardware!
+  const AUDIO_SCHEDULER_MS = 25;     // Timer independente de VSync p/ áudio nunca atrasar
 
   const DRUM_SAMPLES = ['kick', 'snare', 'clap', 'ch', 'oh', 'rim'];
 
@@ -420,6 +421,7 @@
       this.drumLoopFactor = 1;   // 0.5 = π rad, 1 = 2π rad, 2 = 4π rad
       this.drumSteps = 16;       // drumBaseSteps * drumLoopFactor
       this.lastDrumGlobalStep = -1;
+      this.lastScheduledDrumGlobalStep = -1;
       this.selectedDrumSample = 'kick';
       this.drumTracks = {
         kick: new Array(16).fill(0),
@@ -467,6 +469,14 @@
       this.hudCache = {};
       this.isViewportVisible = true;
       this.lastRenderTimestamp = 0;
+      this.isMobile = Boolean(
+        (window.matchMedia &&
+          window.matchMedia('(max-width: 920px), (pointer: coarse)').matches) ||
+          /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+      );
+      // No mobile, renderiza a ~36fps estáveis p/ deixar CPU livre ao áudio; no desktop ~60fps
+      this.minRenderIntervalMs = this.isMobile ? 1000 / 36 - 0.8 : 1000 / 60 - 0.8;
+      this.noteTagCache = new Map();
 
       this.stats = {
         spawned: 0,
@@ -486,8 +496,23 @@
         this.seedSynthInitialState(i);
       }
 
-      this.lastTimestamp = performance.now();
+      this.lastSimMs = performance.now();
+      this.schedulerIntervalId = setInterval(() => {
+        if (!document.hidden && !this.config.paused) {
+          this.stepSimulation();
+        }
+      }, AUDIO_SCHEDULER_MS);
+
       requestAnimationFrame((ts) => this.loop(ts));
+    }
+
+    warmActiveSynths() {
+      if (!this.audio.ctx) return;
+      for (let i = 0; i < this.synths.length; i++) {
+        if (this.synths[i].enabled) {
+          this.audio.warmSynthPatch(this.synths[i]);
+        }
+      }
     }
 
     getActiveSynth() {
@@ -1035,6 +1060,7 @@
 
       const drumStepRad = (this.drumLoopFactor * TWO_PI) / this.drumSteps;
       this.lastDrumGlobalStep = Math.floor(this.totalRadiansSwept / drumStepRad);
+      this.lastScheduledDrumGlobalStep = this.lastDrumGlobalStep;
 
       if (this.config.drumStyle === 'custom') {
         DRUM_SAMPLES.forEach((sample) => {
@@ -1064,20 +1090,48 @@
       this.drumSteps = newTotal;
       const drumStepRad = (this.drumLoopFactor * TWO_PI) / this.drumSteps;
       this.lastDrumGlobalStep = Math.floor(this.totalRadiansSwept / drumStepRad);
+      this.lastScheduledDrumGlobalStep = this.lastDrumGlobalStep;
 
       this.buildDrumStepGridUI();
       this.syncDrumSequencerUI();
     }
 
-    _fireDrum(piece, velocity = 1.0, echo = false) {
-      this.audio.playDrumHit(piece, velocity, echo);
+    _fireDrumVisuals(piece) {
       if (!this.audio.enabled || !this.audio.drumEnabled || !this.audio.isReady()) return;
-
       if (piece === 'kick') {
         this.kickPulse = 1.0;
       }
       if (this.drumLedTimers[piece] !== undefined) {
         this.drumLedTimers[piece] = piece === 'oh' ? 0.18 : 0.12;
+      }
+    }
+
+    _fireDrum(piece, velocity = 1.0, echo = false, whenTime = null) {
+      this.audio.playDrumHit(piece, velocity, echo, whenTime);
+      if (whenTime === null) {
+        this._fireDrumVisuals(piece);
+      }
+    }
+
+    scheduleDrumStepAudio(stepIdx, whenTime) {
+      if (!this.audio.drumEnabled) return;
+      for (let i = 0; i < DRUM_SAMPLES.length; i++) {
+        const sample = DRUM_SAMPLES[i];
+        const level = this.drumTracks[sample][stepIdx] || 0;
+        if (level <= 0) continue;
+        const isAccented = level >= 2;
+        const vel = isAccented ? 1.15 : 0.92;
+        this.audio.playDrumHit(sample, vel, isAccented, whenTime);
+      }
+    }
+
+    triggerDrumStepVisualOnly(stepIdx) {
+      if (!this.audio.drumEnabled) return;
+      for (let i = 0; i < DRUM_SAMPLES.length; i++) {
+        const sample = DRUM_SAMPLES[i];
+        if ((this.drumTracks[sample][stepIdx] || 0) > 0) {
+          this._fireDrumVisuals(sample);
+        }
       }
     }
 
@@ -1578,6 +1632,13 @@
       const x = CENTER + Math.cos(angle) * r;
       const y = CENTER + Math.sin(angle) * r;
 
+      let resolvedSwept = targetSwept;
+      if (resolvedSwept === null || resolvedSwept === undefined) {
+        const ahead = (angle - this.sweepAngle + TWO_PI) % TWO_PI;
+        resolvedSwept =
+          this.totalRadiansSwept + (ahead < 0.001 ? TWO_PI : ahead);
+      }
+
       this.targets.push({
         synthIdx,
         x,
@@ -1586,7 +1647,8 @@
         angle,
         rhythmStep,
         globalStep,
-        targetSwept,
+        targetSwept: resolvedSwept,
+        audioScheduled: false,
         isChord,
         midi: noteInfo.midi,
         scaleIdx: noteInfo.scaleIdx,
@@ -1798,8 +1860,11 @@
       this.stats.lastDetectionText = `[${sTag}] ${displayTag} • ${target.freq.toFixed(1)} Hz`;
       this.stats.lastFlowerName = `${palette.name} (${String(bearingDeg).padStart(3, '0')}°)`;
 
-      const chordFreqs = this.buildDiatonicChord(target);
-      this.audio.playNoteBloom(target.freq, isChord, chordFreqs, synth);
+      // Se o Lookahead Scheduler já agendou esta nota c/ precisão de amostra, não duplica o som!
+      if (!target.audioScheduled) {
+        const chordFreqs = this.buildDiatonicChord(target);
+        this.audio.playNoteBloom(target.freq, isChord, chordFreqs, synth);
+      }
     }
 
     spawnPixelsBurst(x, y, palette, count, isBubble = false) {
@@ -1825,6 +1890,73 @@
       }
     }
 
+    /**
+     * Avança a simulação pelo relógio real (performance.now) + agenda áudio ~95ms adiantado
+     * diretamente no AudioContext.currentTime! Assim, mesmo se a tela atrasar frames no Android,
+     * as notas e batidas saem 100% cravadas no tempo sem engasgos!
+     */
+    stepSimulation() {
+      const nowMs = performance.now();
+      const rawDt = (nowMs - this.lastSimMs) / 1000;
+      if (rawDt <= 0.0004) return 0;
+      this.lastSimMs = nowMs;
+      const dt = Math.min(0.1, Math.max(0, rawDt));
+
+      this.update(dt);
+      this.scheduleUpcomingAudio();
+      return dt;
+    }
+
+    scheduleUpcomingAudio() {
+      if (this.config.paused || !this.audio.enabled || !this.audio.isReady()) return;
+
+      const omega = this.config.sweepSpeedRadPerSec;
+      if (omega <= 0.01) return;
+
+      const audioNow = this.audio.ctx.currentTime;
+      const sNow = this.totalRadiansSwept;
+      const sMax = sNow + omega * AUDIO_LOOKAHEAD_SEC;
+
+      // 1. Pré-agenda batidas da Drum Machine nos próximos ~95ms
+      if (this.audio.drumEnabled) {
+        const drumStepRad = (this.drumLoopFactor * TWO_PI) / this.drumSteps;
+        const curG = Math.floor(sNow / drumStepRad);
+        let gStart = this.lastScheduledDrumGlobalStep + 1;
+        if (this.lastScheduledDrumGlobalStep < 0 || gStart < curG) {
+          gStart = curG;
+        }
+        const gEnd = Math.floor(sMax / drumStepRad);
+        for (let g = gStart; g <= gEnd; g++) {
+          const hitSwept = g * drumStepRad;
+          const delaySec = Math.max(0, (hitSwept - sNow) / omega);
+          this.scheduleDrumStepAudio(g % this.drumSteps, audioNow + delaySec);
+          this.lastScheduledDrumGlobalStep = g;
+        }
+      }
+
+      // 2. Pré-agenda notas/acordes dos alvos dos Synths nos próximos ~95ms
+      for (let i = 0; i < this.targets.length; i++) {
+        const t = this.targets[i];
+        if (t.audioScheduled) continue;
+        if (t.targetSwept === null || t.targetSwept === undefined) continue;
+        if (t.targetSwept <= sMax) {
+          const synth = this.synths[t.synthIdx];
+          if (synth && synth.enabled) {
+            const delaySec = Math.max(0, (t.targetSwept - sNow) / omega);
+            const chordFreqs = this.buildDiatonicChord(t);
+            this.audio.playNoteBloom(
+              t.freq,
+              Boolean(t.isChord),
+              chordFreqs,
+              synth,
+              audioNow + delaySec
+            );
+          }
+          t.audioScheduled = true;
+        }
+      }
+    }
+
     update(dt) {
       this.elapsedTime += dt;
       this.updateHabitat(dt);
@@ -1844,16 +1976,27 @@
         this.drumLedTimers[k] = Math.max(0, this.drumLedTimers[k] - dt);
       }
 
-      // 0. Relógio Angular Contínuo da Drum Machine (suporta π, 2π e 4π rad!)
+      // 0. Relógio Angular Contínuo da Drum Machine (se o áudio já foi pré-agendado, dispara só os LEDs/pulso!)
       const drumStepRad = (this.drumLoopFactor * TWO_PI) / this.drumSteps;
       const curDrumGlobal = Math.floor(newSwept / drumStepRad);
       if (this.lastDrumGlobalStep < 0) {
-        this.triggerDrumStep(0);
+        if (this.lastScheduledDrumGlobalStep >= 0) {
+          this.triggerDrumStepVisualOnly(0);
+        } else {
+          this.triggerDrumStep(0);
+          this.lastScheduledDrumGlobalStep = curDrumGlobal;
+        }
         this.lastDrumGlobalStep = curDrumGlobal;
       } else if (curDrumGlobal > this.lastDrumGlobalStep) {
         const startG = Math.max(this.lastDrumGlobalStep + 1, curDrumGlobal - 8);
         for (let g = startG; g <= curDrumGlobal; g++) {
-          this.triggerDrumStep(g % this.drumSteps);
+          const sIdx = g % this.drumSteps;
+          if (g <= this.lastScheduledDrumGlobalStep) {
+            this.triggerDrumStepVisualOnly(sIdx);
+          } else {
+            this.triggerDrumStep(sIdx);
+            this.lastScheduledDrumGlobalStep = g;
+          }
         }
         this.lastDrumGlobalStep = curDrumGlobal;
       }
@@ -2134,14 +2277,35 @@
 
         if (f.noteLabel && f.age >= 0.10 && f.age < 0.88) {
           const tagY = Math.max(10, f.y - 10 - Math.round((f.age - 0.10) * 6));
-          ctx.font = '8px monospace';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#24061b';
-          ctx.fillText(f.noteLabel, f.x + 1, tagY + 1);
-          ctx.fillStyle = isShark ? '#8cf0ff' : f.palette.C2 || '#ffe066';
-          ctx.fillText(f.noteLabel, f.x, tagY);
+          const tagColor = isShark ? '#8cf0ff' : f.palette.C2 || '#ffe066';
+          const tagCanvas = this._getCachedNoteTagCanvas(f.noteLabel, tagColor);
+          ctx.drawImage(tagCanvas, Math.round(f.x - 19), tagY - 9);
         }
       }
+    }
+
+    _getCachedNoteTagCanvas(label, color) {
+      const key = `${label}_${color}`;
+      let cached = this.noteTagCache.get(key);
+      if (cached) return cached;
+
+      cached = document.createElement('canvas');
+      cached.width = 38;
+      cached.height = 12;
+      const tCtx = cached.getContext('2d');
+      tCtx.font = '8px monospace';
+      tCtx.textAlign = 'center';
+      tCtx.fillStyle = '#24061b';
+      tCtx.fillText(label, 20, 10);
+      tCtx.fillStyle = color;
+      tCtx.fillText(label, 19, 9);
+
+      if (this.noteTagCache.size >= 160) {
+        const firstKey = this.noteTagCache.keys().next().value;
+        if (firstKey) this.noteTagCache.delete(firstKey);
+      }
+      this.noteTagCache.set(key, cached);
+      return cached;
     }
 
     renderParticles() {
@@ -2837,8 +3001,12 @@
       const unlockHandler = () => {
         if (this.audio.enabled && !this.audio.isReady()) {
           this.audio.unlockOnGesture();
+          this.warmActiveSynths();
           this.syncSpeedLabel();
-          setTimeout(() => this.syncAudioButtonState(), 60);
+          setTimeout(() => {
+            this.warmActiveSynths();
+            this.syncAudioButtonState();
+          }, 60);
         }
       };
       window.addEventListener('pointerdown', unlockHandler, { passive: true });
@@ -3059,6 +3227,7 @@
         syn.echoSend = meta.defaultEcho;
 
         this.audio.init();
+        this.audio.warmSynthPatch(syn);
         this.syncActiveSynthUI();
 
         const midIdx = Math.floor(this.scaleNotes.length / 2);
@@ -3086,6 +3255,10 @@
         const syn = this.getActiveSynth();
         syn.cutoff = parseFloat(e.target.value);
         valCutoff.textContent = `${Math.round(syn.cutoff * 100)}%`;
+      });
+
+      inputCutoff.addEventListener('change', () => {
+        this.audio.warmSynthPatch(this.getActiveSynth());
       });
 
       inputEcho.addEventListener('input', (e) => {
@@ -3273,9 +3446,11 @@
       btnAudio.addEventListener('click', () => {
         if (this.audio.enabled && !this.audio.isReady()) {
           this.audio.init();
+          this.warmActiveSynths();
           this.audio.playUiClick(true);
         } else {
           this.audio.toggle();
+          if (this.audio.enabled) this.warmActiveSynths();
         }
         this.syncAudioButtonState();
       });
@@ -3440,16 +3615,12 @@
     }
 
     loop(timestamp) {
-      const rawDt = (timestamp - this.lastTimestamp) / 1000;
-      this.lastTimestamp = timestamp;
-      const dt = Math.min(0.1, Math.max(0, rawDt));
-
-      this.update(dt);
+      const dt = this.stepSimulation();
 
       const shouldRender =
         !document.hidden &&
         this.isViewportVisible &&
-        timestamp - this.lastRenderTimestamp >= MIN_RENDER_INTERVAL_MS;
+        timestamp - this.lastRenderTimestamp >= this.minRenderIntervalMs;
 
       if (shouldRender) {
         this.lastRenderTimestamp = timestamp;
@@ -3462,7 +3633,7 @@
         this.renderSweepBeamAndHub();
       }
 
-      if (!document.hidden) {
+      if (!document.hidden && dt > 0) {
         this.updateHUD(dt);
       }
 

@@ -184,13 +184,22 @@
       this.activeVoices = [];
       this.bakedDrums = {};
       this.bakingKits = new Set();
+
+      // Cache multi-sample (C2, C3, C4, C5) p/ tocar os 21 timbres c/ CPU ~90% menor no Android!
+      this.bakedSynths = new Map();
+      this.bakingSynths = new Set();
+      this._bakingEchoOut = null;
     }
 
     init() {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return false;
-        this.ctx = new AudioCtx();
+        try {
+          this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+        } catch (_) {
+          this.ctx = new AudioCtx();
+        }
         const now = this.ctx.currentTime;
 
         const bufLen = Math.floor(this.ctx.sampleRate * 0.6);
@@ -200,15 +209,26 @@
           data[i] = Math.random() * 2 - 1;
         }
 
-        this.compressor = this.ctx.createDynamicsCompressor();
-        this.compressor.threshold.setValueAtTime(-13, now);
-        this.compressor.knee.setValueAtTime(14, now);
-        this.compressor.ratio.setValueAtTime(7.5, now);
-        this.compressor.attack.setValueAtTime(0.002, now);
-        this.compressor.release.setValueAtTime(0.16, now);
-
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.setValueAtTime(0.76, now);
+        this.masterGain.gain.setValueAtTime(this.isMobile ? 0.68 : 0.76, now);
+
+        // No mobile, usa WaveShaper zero-latency no lugar do DynamicsCompressor (elimina lookahead extra e poupa DSP contínuo)
+        if (this.isMobile) {
+          const softLimiter = this.ctx.createWaveShaper();
+          softLimiter.curve = this.warmDriveCurve;
+          softLimiter.oversample = 'none';
+          this.masterGain.connect(softLimiter);
+          softLimiter.connect(this.ctx.destination);
+        } else {
+          this.compressor = this.ctx.createDynamicsCompressor();
+          this.compressor.threshold.setValueAtTime(-13, now);
+          this.compressor.knee.setValueAtTime(14, now);
+          this.compressor.ratio.setValueAtTime(7.5, now);
+          this.compressor.attack.setValueAtTime(0.002, now);
+          this.compressor.release.setValueAtTime(0.16, now);
+          this.masterGain.connect(this.compressor);
+          this.compressor.connect(this.ctx.destination);
+        }
 
         this.drumBusGain = this.ctx.createGain();
         this.drumBusGain.gain.setValueAtTime(this.drumVolume, now);
@@ -243,14 +263,13 @@
         delayHp.connect(this.delayWet);
         this.delayWet.connect(this.masterGain);
 
-        this.masterGain.connect(this.compressor);
-        this.compressor.connect(this.ctx.destination);
-
         this._ensureDrumKitBaked(this.drumKit);
       }
 
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume();
+      if (this.ctx && this.ctx.state !== 'running') {
+        try {
+          this.ctx.resume();
+        } catch (_) {}
       }
       return this.isReady();
     }
@@ -542,12 +561,15 @@
       });
     }
 
-    playDrumHit(piece, velocity = 1.0, sendToDubEcho = false) {
+    playDrumHit(piece, velocity = 1.0, sendToDubEcho = false, whenTime = null) {
       if (!this.enabled || !this.drumEnabled || this.drumVolume <= 0.001) return;
       if (!this.ctx) this.init();
       if (!this.ctx || this.ctx.state !== 'running') return;
 
-      const now = this.ctx.currentTime;
+      const now =
+        whenTime !== null && whenTime > this.ctx.currentTime
+          ? whenTime
+          : this.ctx.currentTime;
       const kit = this.drumKit;
       this._ensureDrumKitBaked(kit);
 
@@ -833,10 +855,156 @@
     }
 
     // ========================================================================
-    // SÍNTESE MULTITIMBRAL COM LIMITE DE POLIFONIA E AUTO-DISCONNECT
+    // SÍNTESE MULTITIMBRAL COM SAMPLE BAKING, POLIFONIA E AGENDAMENTO PRECISO
     // ========================================================================
-    _routeSynthVoice(node, patchVolume, patchEchoSend, voiceEchoMult = 1.0, approxDur = 0.75) {
-      const now = this.ctx.currentTime;
+    _getTimbreBakeDuration(timbre) {
+      switch (timbre) {
+        case 'dub_pad':
+          return 1.56;
+        case 'rose_pad':
+          return 1.04;
+        case 'rhodes_ep':
+          return 0.96;
+        case 'crystal_harp':
+          return 0.78;
+        case 'reese_bass':
+        case 'fm_bell':
+          return 0.68;
+        case 'analog_brass':
+        case 'sub_808':
+          return 0.62;
+        case 'house_piano_chord':
+        case 'house_piano_riff':
+        case 'wobble_bass':
+        case 'super_pluck':
+          return 0.54;
+        case 'rave_supersaw':
+        case 'balearic_mallet':
+        case 'fm_slap_bass':
+        case 'chip_pulse':
+        case 'dub_chord':
+          return 0.46;
+        default:
+          return 0.38;
+      }
+    }
+
+    _quantizeCutMod(cutMod) {
+      return Math.round(Math.max(0.25, Math.min(2.4, cutMod ?? 1.0)) * 4) / 4;
+    }
+
+    warmSynthPatch(synthPatch) {
+      if (!synthPatch || !this.ctx) return;
+      const timbre = synthPatch.timbre || 'house_piano_chord';
+      const qCut = this._quantizeCutMod(synthPatch.cutoff);
+      this._ensureTimbreBaked(timbre, qCut);
+    }
+
+    _ensureTimbreBaked(timbre, qCut) {
+      const key = `${timbre}_${qCut.toFixed(2)}`;
+      if (this.bakedSynths.has(key) || this.bakingSynths.has(key) || !this.ctx) return;
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!OfflineCtx) return;
+
+      this.bakingSynths.add(key);
+      const sr = this.ctx.sampleRate || 44100;
+      const dur = this._getTimbreBakeDuration(timbre);
+      const len = Math.ceil(sr * dur);
+
+      // 4 oitavas de referência (C2, C3, C4, C5) -> máximo ±6 semitons de pitch shift!
+      const refFreqs = [65.406, 130.813, 261.626, 523.251];
+      const samples = new Array(refFreqs.length);
+      let remaining = refFreqs.length;
+      let capturedEchoMult = 0.75;
+
+      refFreqs.forEach((rf, idx) => {
+        try {
+          const offCtx = new OfflineCtx(1, len, sr);
+          const nLen = Math.min(len, Math.floor(sr * 0.12));
+          const localNoise = offCtx.createBuffer(1, nLen, sr);
+          const nData = localNoise.getChannelData(0);
+          const srcData = this.noiseBuffer ? this.noiseBuffer.getChannelData(0) : null;
+          for (let i = 0; i < nLen; i++) {
+            nData[i] = srcData ? srcData[i % srcData.length] : Math.random() * 2 - 1;
+          }
+
+          // Captura síncrona do grafo completo do timbre em t = 0 no OfflineAudioContext
+          const realCtx = this.ctx;
+          const realNoise = this.noiseBuffer;
+          const realMaster = this.masterGain;
+          const bakeHolder = { echoMult: 0.75 };
+          try {
+            this.ctx = offCtx;
+            this.noiseBuffer = localNoise;
+            this.masterGain = offCtx.destination;
+            this._bakingEchoOut = bakeHolder;
+            this._playTimbreEngine(timbre, rf, false, [rf], 0, qCut, 1.0, 0, 0, 0);
+            capturedEchoMult = bakeHolder.echoMult;
+          } finally {
+            this.ctx = realCtx;
+            this.noiseBuffer = realNoise;
+            this.masterGain = realMaster;
+            this._bakingEchoOut = null;
+          }
+
+          offCtx
+            .startRendering()
+            .then((renderedBuf) => {
+              samples[idx] = { freq: rf, buffer: renderedBuf };
+              remaining--;
+              if (remaining <= 0) {
+                // Mantém cache LRU enxuto (máx 10 bancos = ~4 MB)
+                if (this.bakedSynths.size >= 10) {
+                  const oldestKey = this.bakedSynths.keys().next().value;
+                  if (oldestKey) this.bakedSynths.delete(oldestKey);
+                }
+                this.bakedSynths.set(key, {
+                  samples,
+                  dur,
+                  echoMult: capturedEchoMult,
+                });
+                this.bakingSynths.delete(key);
+              }
+            })
+            .catch(() => {
+              this.bakingSynths.delete(key);
+            });
+        } catch (_) {
+          this.bakingSynths.delete(key);
+        }
+      });
+    }
+
+    _pickNearestBakedSample(samples, targetFreq) {
+      let best = samples[0];
+      let bestDist = Math.abs(Math.log2(targetFreq / best.freq));
+      for (let i = 1; i < samples.length; i++) {
+        const s = samples[i];
+        const d = Math.abs(Math.log2(targetFreq / s.freq));
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
+        }
+      }
+      return best;
+    }
+
+    _routeSynthVoice(
+      node,
+      patchVolume,
+      patchEchoSend,
+      voiceEchoMult = 1.0,
+      approxDur = 0.75,
+      startTime = null
+    ) {
+      if (this._bakingEchoOut) {
+        this._bakingEchoOut.echoMult = voiceEchoMult;
+        node.connect(this.masterGain);
+        return;
+      }
+
+      const curTime = this.ctx.currentTime;
+      const now = startTime !== null && startTime > curTime ? startTime : curTime;
 
       // Controle de polifonia (Voice Stealing suave para não estourar CPU mobile)
       while (this.activeVoices.length >= this.maxVoices) {
@@ -844,8 +1012,8 @@
         if (oldest && !oldest.cleaned) {
           oldest.cleaned = true;
           try {
-            oldest.vGain.gain.cancelScheduledValues(now);
-            oldest.vGain.gain.setTargetAtTime(0.0001, now, 0.008);
+            oldest.vGain.gain.cancelScheduledValues(curTime);
+            oldest.vGain.gain.setTargetAtTime(0.0001, curTime, 0.008);
             setTimeout(() => {
               try {
                 oldest.vGain.disconnect();
@@ -873,6 +1041,7 @@
       const voiceEntry = { vGain, send, cleaned: false };
       this.activeVoices.push(voiceEntry);
 
+      const aheadSec = Math.max(0, now - curTime);
       setTimeout(() => {
         if (!voiceEntry.cleaned) {
           voiceEntry.cleaned = true;
@@ -883,7 +1052,7 @@
             if (send) send.disconnect();
           } catch (_) {}
         }
-      }, Math.ceil((approxDur + 0.12) * 1000));
+      }, Math.ceil((aheadSec + approxDur + 0.14) * 1000));
     }
 
     _toBassRegister(freqHz) {
@@ -1014,7 +1183,13 @@
      * Toca Nota Única (isChord = false) OU Acorde Diatônico da Escala (isChord = true)
      * em QUALQUER um dos 21 timbres!
      */
-    playNoteBloom(freqHz, isChord = false, chordFreqs = null, synthPatch = null) {
+    playNoteBloom(
+      freqHz,
+      isChord = false,
+      chordFreqs = null,
+      synthPatch = null,
+      whenTime = null
+    ) {
       if (!this.enabled) return;
       if (!this.ctx) this.init();
       if (!this.ctx || this.ctx.state !== 'running') return;
@@ -1026,13 +1201,60 @@
       const volume = Math.max(0, Math.min(1.25, (synthPatch && synthPatch.volume) ?? 0.9));
       if (volume <= 0.001) return;
 
+      const baseNow =
+        whenTime !== null && whenTime > this.ctx.currentTime
+          ? whenTime
+          : this.ctx.currentTime;
+
       const freq = Math.max(28, Math.min(4200, freqHz));
       const triad =
         chordFreqs && chordFreqs.length >= 3
           ? chordFreqs
           : [freq, freq * 1.1892, freq * 1.4983];
 
-      // Timbres com filtro/barramento nativamente polifônico tratam 1 voz vs 3 vozes direto:
+      // Caminho rápido via Sample Baking (1 a 3 BufferSources leves em vez de 20+ osciladores/filtros FM!)
+      const qCut = this._quantizeCutMod(cutMod);
+      this._ensureTimbreBaked(timbre, qCut);
+      const bankKey = `${timbre}_${qCut.toFixed(2)}`;
+      const bank = this.bakedSynths.get(bankKey);
+
+      if (bank && bank.samples && bank.samples.length === 4) {
+        const voicesToPlay = isChord ? triad : [freq];
+        const chordBus = this.ctx.createGain();
+        chordBus.gain.setValueAtTime(isChord ? 0.58 : 1.0, baseNow);
+        let maxTail = bank.dur;
+
+        voicesToPlay.forEach((vf, vIdx) => {
+          const clampedF = Math.max(28, Math.min(4200, vf));
+          const ref = this._pickNearestBakedSample(bank.samples, clampedF);
+          const rate = Math.max(0.25, Math.min(4.0, clampedF / ref.freq));
+          const src = this.ctx.createBufferSource();
+          src.buffer = ref.buffer;
+          src.playbackRate.setValueAtTime(rate, baseNow);
+          src.connect(chordBus);
+          src.onended = () => {
+            try {
+              src.disconnect();
+            } catch (_) {}
+          };
+          const startAt = baseNow + vIdx * 0.004;
+          src.start(startAt);
+          const voiceTail = bank.dur / rate;
+          if (voiceTail > maxTail) maxTail = voiceTail;
+        });
+
+        this._routeSynthVoice(
+          chordBus,
+          volume,
+          echoSend,
+          bank.echoMult,
+          maxTail,
+          baseNow
+        );
+        return;
+      }
+
+      // Fallback em tempo real caso o banco ainda esteja renderizando nos primeiros milissegundos:
       const nativePolyTimbres = new Set([
         'house_piano_chord',
         'rhodes_ep',
@@ -1052,11 +1274,10 @@
           cutMod,
           volume,
           echoSend,
-          0
+          0,
+          baseNow
         );
       } else {
-        // Para timbres monofônicos/cristalinos (Bell, Chiptune, Acid, Pluck, Órgão, Baixos, etc.),
-        // quando o passo está em modo ACORDE, dispara as 3 notas da escala com ganho balanceado!
         triad.forEach((vf, vIdx) => {
           this._playTimbreEngine(
             timbre,
@@ -1067,7 +1288,8 @@
             cutMod,
             volume * 0.56,
             echoSend,
-            vIdx * 0.004
+            vIdx * 0.004,
+            baseNow
           );
         });
       }
@@ -1082,12 +1304,15 @@
       cutMod,
       volume,
       echoSend,
-      startOffsetSec = 0
+      startOffsetSec = 0,
+      explicitBaseTime = null
     ) {
-      const now = this.ctx.currentTime + startOffsetSec;
+      const refNow =
+        explicitBaseTime !== null ? explicitBaseTime : this.ctx.currentTime;
+      const now = refNow + startOffsetSec;
       const isMultiVoice = voices.length > 1;
       const connectOut = (node, echoMult = 1.0, approxDur = 0.85) => {
-        this._routeSynthVoice(node, volume, echoSend, echoMult, approxDur);
+        this._routeSynthVoice(node, volume, echoSend, echoMult, approxDur, now);
       };
 
       switch (timbre) {
