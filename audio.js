@@ -1266,6 +1266,18 @@
       return best;
     }
 
+    _cleanupVoiceEntry(voiceEntry) {
+      if (!voiceEntry || voiceEntry.cleaned) return;
+      voiceEntry.cleaned = true;
+      const idx = this.activeVoices.indexOf(voiceEntry);
+      if (idx !== -1) this.activeVoices.splice(idx, 1);
+      try {
+        if (voiceEntry.postFilter) voiceEntry.postFilter.disconnect();
+        voiceEntry.vGain.disconnect();
+        if (voiceEntry.send) voiceEntry.send.disconnect();
+      } catch (_) {}
+    }
+
     _routeSynthVoice(
       node,
       patchVolume,
@@ -1274,12 +1286,13 @@
       approxDur = 0.75,
       startTime = null,
       filterType = 'lowpass',
-      cutMod = 1.0
+      cutMod = 1.0,
+      manualCleanup = false
     ) {
       if (this._bakingEchoOut) {
         this._bakingEchoOut.echoMult = voiceEchoMult;
         node.connect(this.masterGain);
-        return;
+        return null;
       }
 
       const curTime = this.ctx.currentTime;
@@ -1343,19 +1356,13 @@
       const voiceEntry = { vGain, send, postFilter, cleaned: false };
       this.activeVoices.push(voiceEntry);
 
-      const aheadSec = Math.max(0, now - curTime);
-      setTimeout(() => {
-        if (!voiceEntry.cleaned) {
-          voiceEntry.cleaned = true;
-          const idx = this.activeVoices.indexOf(voiceEntry);
-          if (idx !== -1) this.activeVoices.splice(idx, 1);
-          try {
-            if (postFilter) postFilter.disconnect();
-            vGain.disconnect();
-            if (send) send.disconnect();
-          } catch (_) {}
-        }
-      }, Math.ceil((aheadSec + approxDur + 0.14) * 1000));
+      if (!manualCleanup) {
+        const aheadSec = Math.max(0, now - curTime);
+        setTimeout(() => {
+          this._cleanupVoiceEntry(voiceEntry);
+        }, Math.ceil((aheadSec + approxDur + 0.14) * 1000));
+      }
+      return voiceEntry;
     }
 
     _toBassRegister(freqHz) {
@@ -1545,12 +1552,7 @@
           const src = this.ctx.createBufferSource();
           src.buffer = ref.buffer;
           src.playbackRate.setValueAtTime(rate, baseNow);
-          src.onended = () => {
-            try {
-              src.disconnect();
-            } catch (_) {}
-          };
-          this._routeSynthVoice(
+          const voiceEntry = this._routeSynthVoice(
             src,
             volume,
             echoSend,
@@ -1558,8 +1560,15 @@
             bank.dur / rate,
             baseNow,
             filterType,
-            cutMod
+            cutMod,
+            true
           );
+          src.onended = () => {
+            try {
+              src.disconnect();
+            } catch (_) {}
+            this._cleanupVoiceEntry(voiceEntry);
+          };
           src.start(baseNow);
           return;
         }
@@ -1567,6 +1576,18 @@
         const chordBus = this.ctx.createGain();
         chordBus.gain.setValueAtTime(0.58, baseNow);
         let maxTail = bank.dur;
+        let remainingVoices = triad.length;
+        const voiceEntry = this._routeSynthVoice(
+          chordBus,
+          volume,
+          echoSend,
+          bank.echoMult,
+          maxTail,
+          baseNow,
+          filterType,
+          cutMod,
+          true
+        );
 
         triad.forEach((vf, vIdx) => {
           const clampedF = Math.max(24, Math.min(4200, vf));
@@ -1580,22 +1601,18 @@
             try {
               src.disconnect();
             } catch (_) {}
+            remainingVoices--;
+            if (remainingVoices <= 0) {
+              try {
+                chordBus.disconnect();
+              } catch (_) {}
+              this._cleanupVoiceEntry(voiceEntry);
+            }
           };
           src.start(baseNow + vIdx * 0.004);
           const voiceTail = bank.dur / rate;
           if (voiceTail > maxTail) maxTail = voiceTail;
         });
-
-        this._routeSynthVoice(
-          chordBus,
-          volume,
-          echoSend,
-          bank.echoMult,
-          maxTail,
-          baseNow,
-          filterType,
-          cutMod
-        );
         return;
       }
 

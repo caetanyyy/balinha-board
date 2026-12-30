@@ -50,8 +50,8 @@
 
   const ANGLE_QUANT_SIZE = 4096;
   const ANGLE_QUANT_MASK = 4095;
-  const AUDIO_LOOKAHEAD_SEC = 0.11;        // Olha 110ms à frente dentro do próprio rAF (sem setInterval concorrente!)
-  const AUDIO_SAFETY_FLOOR_SEC = 0.008;    // Margem mínima de 8ms à frente do ponteiro da thread de áudio
+  const AUDIO_LOOKAHEAD_SEC = 0.20;        // Janela de 200ms c/ relógio PLL p/ zero atraso no Android!
+  const AUDIO_SAFETY_FLOOR_SEC = 0.005;    // Margem mínima de 5ms à frente do ponteiro da thread de áudio
   const NUM_LIVE_SCENES = 4;
   const MAX_RECORDING_SECONDS = 300; // Limite seguro de 5 minutos (~5-6 MB) no celular/PC
   const LIVE_SET_STORAGE_KEY = 'balinha_board_liveset_v5';
@@ -566,7 +566,7 @@
       this._ioFeedbackTimer = null;
       this._initialBootSource = 'factory';
 
-      // Estado do Gravador Nativo (MediaRecorder)
+      // Estado do Gravador Nativo (MediaRecorder) + Relógio Mestre PLL de Áudio + Confirmações
       this.recState = 'idle'; // 'idle' | 'countin' | 'recording'
       this.mediaRecorder = null;
       this.recChunks = [];
@@ -576,6 +576,15 @@
       this._lastRecUiSec = -1;
       this._countInTimers = [];
       this._wakeLockSentinel = null;
+
+      this._audioAnchorSec = null;
+      this._perfAnchorSec = 0;
+
+      this._confirmFactoryArmed = false;
+      this._confirmFactoryTimer = null;
+      this._confirmClearArmed = false;
+      this._confirmClearTimer = null;
+      this._shareBtnTimer = null;
 
       this.stats = {
         spawned: 0,
@@ -1038,7 +1047,7 @@
     syncPauseButtonUI() {
       const btnPause = document.getElementById('btn-pause');
       if (!btnPause) return;
-      btnPause.textContent = this.config.paused ? '▶ RETOMAR' : 'PAUSAR RADAR';
+      btnPause.textContent = this.config.paused ? '▶ RETOMAR' : '⏸ PAUSAR';
       btnPause.classList.toggle('is-paused', this.config.paused);
     }
 
@@ -1155,14 +1164,17 @@
         }
       }
 
-      const actualMime = (recorder.mimeType || format.mime || 'audio/webm').toLowerCase();
-      this.recMimeType = actualMime;
-      if (actualMime.includes('mp4') || actualMime.includes('aac') || actualMime.includes('m4a')) {
+      const rawMime = (recorder.mimeType || format.mime || 'audio/webm').toLowerCase();
+      this.recMimeType = rawMime;
+      if (rawMime.includes('mp4') || rawMime.includes('aac') || rawMime.includes('m4a')) {
         this.recExt = 'm4a';
-      } else if (actualMime.includes('ogg')) {
+        this.recCleanMime = 'audio/mp4';
+      } else if (rawMime.includes('ogg')) {
         this.recExt = 'ogg';
+        this.recCleanMime = 'audio/ogg';
       } else {
         this.recExt = 'webm';
+        this.recCleanMime = 'audio/webm';
       }
 
       recorder.ondataavailable = (e) => {
@@ -1182,21 +1194,26 @@
           return;
         }
 
-        const blob = new Blob(chunks, { type: this.recMimeType || 'audio/webm' });
-        const url = URL.createObjectURL(blob);
+        const cleanMime = this.recCleanMime || 'audio/webm';
+        const blob = new Blob(chunks, { type: cleanMime });
         const bpm = Math.round((this.config.sweepSpeedRadPerSec / TWO_PI) * 60 * 4);
-        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-        const fileName = `balinha-rec-${bpm}bpm-${stamp}.${this.recExt}`;
+        const noteKey = (NOTE_NAMES_PT[this.config.rootSemitone]?.key || 'C').replace('#', 's');
+        const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+        const baseName = `balinha-rec-${bpm}bpm-${noteKey}-${stamp}`;
 
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-
-        this.showLiveIoFeedback(`💾 GRAVAÇÃO BAIXADA: ${fileName}`, 'ok', 4500);
+        this.showLiveIoFeedback(
+          '🎵 GRAVAÇÃO PRONTA! ESCOLHA O NOME E ONDE SALVAR',
+          'ok',
+          4500
+        );
+        this.openSaveFileModal({
+          title: '🎵 SALVAR GRAVAÇÃO DE ÁUDIO',
+          suggestedBaseName: baseName,
+          ext: this.recExt,
+          mimeType: cleanMime,
+          pickerDesc: `Áudio Gravado (.${this.recExt})`,
+          blob,
+        });
       };
 
       this.mediaRecorder = recorder;
@@ -1330,6 +1347,20 @@
     }
 
     encodeCompactLiveSetToken(payload = this.serializeLiveSetPayload()) {
+      const timbreList = [];
+      TIMBRE_GROUPS.forEach((grp) => grp.items.forEach((it) => timbreList.push(it.id)));
+      const scaleList = Object.keys(MUSICAL_SCALES);
+      const rhythmList = Object.keys(RHYTHM_PRESETS);
+      const modeList = ['rhythm', 'random', 'hybrid'];
+      const motionList = ['random_scale', 'arp_up', 'arp_down', 'wave'];
+      const kitList = ['909', '808', '16bit', 'linn80s', 'jungle', 'lofi', 'baile', 'kawaii'];
+      const styleList = ['follow', 'custom', ...Object.keys(DRUM_PRESET_PATTERNS)];
+
+      const idxOrStr = (list, val) => {
+        const idx = list.indexOf(val);
+        return idx >= 0 ? idx : val;
+      };
+
       const g = payload.global || {};
       const compactScenes = (payload.scenes || []).map((sc) => {
         const cSynths = (sc.synths || []).map((s) => {
@@ -1344,17 +1375,17 @@
           });
           return [
             s.enabled ? 1 : 0,
-            s.timbre,
-            Number((s.volume ?? 0.85).toFixed(2)),
-            Number((s.cutoff ?? 1.0).toFixed(2)),
-            Number((s.echoSend ?? 0.3).toFixed(2)),
-            s.spawnMode,
-            s.rhythmPresetKey,
+            idxOrStr(timbreList, s.timbre),
+            Math.round((s.volume ?? 0.85) * 100),
+            Math.round((s.cutoff ?? 1.0) * 100),
+            Math.round((s.echoSend ?? 0.3) * 100),
+            idxOrStr(modeList, s.spawnMode),
+            idxOrStr(rhythmList, s.rhythmPresetKey),
             s.baseSteps,
             s.loopFactor,
             patStr,
             sparseNotes,
-            s.melodyMotion,
+            idxOrStr(motionList, s.melodyMotion),
             Number((s.meanRadiansPerTarget ?? 1.0).toFixed(2)),
             s.octaveShift ?? 0,
             s.filterType === 'highpass' ? 1 : 0,
@@ -1366,21 +1397,19 @@
             .join('')
         );
         const pieceVolArr = DRUM_SAMPLES.map((k) =>
-          Number(
-            (
-              (sc.drumPieceVolumes && sc.drumPieceVolumes[k] !== undefined
-                ? sc.drumPieceVolumes[k]
-                : 1.0)
-            ).toFixed(2)
+          Math.round(
+            (sc.drumPieceVolumes && sc.drumPieceVolumes[k] !== undefined
+              ? sc.drumPieceVolumes[k]
+              : 1.0) * 100
           )
         );
         return [
           cSynths,
           [
             sc.drumEnabled ? 1 : 0,
-            sc.drumKit,
-            Number((sc.drumVolume ?? 0.85).toFixed(2)),
-            sc.drumStyle,
+            idxOrStr(kitList, sc.drumKit),
+            Math.round((sc.drumVolume ?? 0.85) * 100),
+            idxOrStr(styleList, sc.drumStyle),
             sc.drumBaseSteps,
             sc.drumLoopFactor,
             trackStrs,
@@ -1390,11 +1419,11 @@
       });
 
       const compactRoot = [
-        1,
+        2,
         [
           Number((g.sweepSpeedRadPerSec ?? 3.14).toFixed(3)),
           g.rootSemitone ?? 0,
-          g.scaleKey || 'minor_pentatonic',
+          idxOrStr(scaleList, g.scaleKey || 'minor_pentatonic'),
           g.baseOctave ?? 3,
           g.octaves ?? 2,
           g.themeMode === 'sharks' ? 1 : g.themeMode === 'flowers' ? 2 : 0,
@@ -1407,9 +1436,26 @@
 
     decodeCompactLiveSetToken(token) {
       const parsed = JSON.parse(base64UrlToUtf8(token));
-      if (!Array.isArray(parsed) || parsed[0] !== 1 || !Array.isArray(parsed[2])) {
+      const ver = Array.isArray(parsed) ? parsed[0] : 0;
+      if ((ver !== 1 && ver !== 2) || !Array.isArray(parsed[2])) {
         throw new Error('Token de URL inválido');
       }
+
+      const timbreList = [];
+      TIMBRE_GROUPS.forEach((grp) => grp.items.forEach((it) => timbreList.push(it.id)));
+      const scaleList = Object.keys(MUSICAL_SCALES);
+      const rhythmList = Object.keys(RHYTHM_PRESETS);
+      const modeList = ['rhythm', 'random', 'hybrid'];
+      const motionList = ['random_scale', 'arp_up', 'arp_down', 'wave'];
+      const kitList = ['909', '808', '16bit', 'linn80s', 'jungle', 'lofi', 'baile', 'kawaii'];
+      const styleList = ['follow', 'custom', ...Object.keys(DRUM_PRESET_PATTERNS)];
+
+      const resolveDict = (list, val, fallback) => {
+        if (typeof val === 'number' && list[val] !== undefined) return list[val];
+        if (typeof val === 'string') return val;
+        return fallback;
+      };
+
       const gArr = parsed[1] || [];
       const scenes = parsed[2].map((scTuple, scIdx) => {
         const synArr = scTuple[0] || [];
@@ -1440,19 +1486,19 @@
           return {
             synthIdx: sIdx,
             enabled: Boolean(sa[0]),
-            timbre: sa[1],
-            volume: sa[2],
-            cutoff: sa[3],
+            timbre: resolveDict(timbreList, sa[1], 'house_piano_chord'),
+            volume: ver === 2 ? Number(sa[2]) / 100 : sa[2],
+            cutoff: ver === 2 ? Number(sa[3]) / 100 : sa[3],
             filterType: sa[14] === 1 ? 'highpass' : 'lowpass',
             octaveShift: Number.isInteger(sa[13]) ? sa[13] : 0,
-            echoSend: sa[4],
-            spawnMode: sa[5],
-            rhythmPresetKey: sa[6],
+            echoSend: ver === 2 ? Number(sa[4]) / 100 : sa[4],
+            spawnMode: resolveDict(modeList, sa[5], 'rhythm'),
+            rhythmPresetKey: resolveDict(rhythmList, sa[6], 'mel_house_prog'),
             baseSteps,
             loopFactor,
             rhythmPattern,
             stepNotes,
-            melodyMotion: sa[11],
+            melodyMotion: resolveDict(motionList, sa[11], 'random_scale'),
             meanRadiansPerTarget: sa[12],
           };
         });
@@ -1471,7 +1517,8 @@
             arr[i] = Math.max(0, Math.min(2, parseInt(tStr[i], 10) || 0));
           }
           drumTracks[samp] = arr;
-          const pv = Number(pieceVolArr[kIdx]);
+          const rawPv = Number(pieceVolArr[kIdx]);
+          const pv = ver === 2 ? rawPv / 100 : rawPv;
           drumPieceVolumes[samp] = Number.isFinite(pv)
             ? Math.max(0, Math.min(1.4, pv))
             : 1.0;
@@ -1481,10 +1528,10 @@
           sceneIdx: scIdx,
           synths,
           drumEnabled: Boolean(dArr[0]),
-          drumKit: dArr[1],
-          drumVolume: dArr[2],
+          drumKit: resolveDict(kitList, dArr[1], '909'),
+          drumVolume: ver === 2 ? Number(dArr[2]) / 100 : dArr[2],
           drumPieceVolumes,
-          drumStyle: dArr[3],
+          drumStyle: resolveDict(styleList, dArr[3], 'custom'),
           drumBaseSteps: dBase,
           drumLoopFactor: dLoop,
           drumTracks,
@@ -1497,7 +1544,7 @@
         global: {
           sweepSpeedRadPerSec: gArr[0],
           rootSemitone: gArr[1],
-          scaleKey: gArr[2],
+          scaleKey: resolveDict(scaleList, gArr[2], 'minor_pentatonic'),
           baseOctave: gArr[3],
           octaves: gArr[4],
           themeMode: gArr[5] === 1 ? 'sharks' : gArr[5] === 2 ? 'flowers' : 'candies',
@@ -1680,7 +1727,7 @@
 
       const spd = Number(g.sweepSpeedRadPerSec);
       if (Number.isFinite(spd)) {
-        this.config.sweepSpeedRadPerSec = Math.max(0.4, Math.min(6.28, spd));
+        this.config.sweepSpeedRadPerSec = Math.max(0.392, Math.min(6.284, spd));
       }
       const root = parseInt(g.rootSemitone, 10);
       if (Number.isInteger(root) && root >= 0 && root <= 11) {
@@ -1772,19 +1819,27 @@
     }
 
     _loadInitialSavedOrSharedState() {
-      // 1ª Prioridade: Link compartilhável na URL (#set=...)
-      const hash = window.location.hash || '';
-      if (hash.startsWith('#set=')) {
-        const token = hash.slice(5).trim();
-        if (token) {
-          try {
-            const decoded = this.decodeCompactLiveSetToken(token);
-            this.applyLiveSetPayload(decoded, { persistLocal: true, syncUI: false });
-            this._initialBootSource = 'url';
-            return;
-          } catch (_) {
-            // Se o hash estiver truncado, tenta o localStorage abaixo
-          }
+      // 1ª Prioridade: Link compartilhável na URL (?s=... ou legado #set=...)
+      let urlToken = '';
+      try {
+        const params = new URLSearchParams(window.location.search || '');
+        urlToken = (params.get('s') || '').trim();
+      } catch (_) {}
+      if (!urlToken) {
+        const hash = window.location.hash || '';
+        if (hash.startsWith('#set=')) {
+          urlToken = hash.slice(5).trim();
+        }
+      }
+
+      if (urlToken) {
+        try {
+          const decoded = this.decodeCompactLiveSetToken(urlToken);
+          this.applyLiveSetPayload(decoded, { persistLocal: true, syncUI: false });
+          this._initialBootSource = 'url';
+          return;
+        } catch (_) {
+          // Se o link estiver truncado, tenta o localStorage abaixo
         }
       }
 
@@ -1801,28 +1856,211 @@
       }
     }
 
-    downloadLiveSetFile() {
-      const payload = this.serializeLiveSetPayload();
-      const jsonStr = JSON.stringify(payload, null, 2);
-      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+    _buildShareableFileIfSupported(blob, fullFileName, mimeType) {
+      if (typeof File !== 'function' || !navigator.canShare || !navigator.share) {
+        return null;
+      }
+      const mimeCandidates = [mimeType];
+      if (mimeType === 'application/json') {
+        mimeCandidates.push('text/plain');
+      }
+      for (let i = 0; i < mimeCandidates.length; i++) {
+        try {
+          const f = new File([blob], fullFileName, { type: mimeCandidates[i] });
+          if (navigator.canShare({ files: [f] })) {
+            return f;
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    _getSanitizedModalFileName() {
+      const opts = this._pendingSaveModal;
+      if (!opts) return 'balinha-arquivo.json';
+      const inputEl = document.getElementById('input-save-filename');
+      let raw = inputEl ? String(inputEl.value || '').trim() : '';
+      // Remove caracteres inválidos em sistemas de arquivos Windows/macOS/Android/iOS
+      raw = raw.replace(/[\x00-\x1F<>:\x22/\\|?*]/g, '-').trim();
+      const suffix = `.${opts.ext}`.toLowerCase();
+      if (raw.toLowerCase().endsWith(suffix)) {
+        raw = raw.slice(0, -suffix.length).trim();
+      }
+      raw = raw.replace(/\.+$/, '').trim();
+      if (!raw) {
+        raw = opts.suggestedBaseName || 'balinha-arquivo';
+      }
+      return `${raw}.${opts.ext}`;
+    }
+
+    openSaveFileModal(opts) {
+      this._pendingSaveModal = opts;
+      const modal = document.getElementById('save-file-modal');
+      const titleEl = document.getElementById('save-modal-title');
+      const inputEl = document.getElementById('input-save-filename');
+      const extEl = document.getElementById('save-modal-ext');
+      const hintEl = document.getElementById('save-modal-hint');
+      const btnPicker = document.getElementById('btn-save-modal-picker');
+      const btnDirect = document.getElementById('btn-save-modal-direct');
+
+      if (!modal || !inputEl) {
+        // Fallback de segurança caso o modal não exista
+        this._triggerAnchorDownload(opts.blob, `${opts.suggestedBaseName}.${opts.ext}`);
+        return;
+      }
+
+      if (titleEl) titleEl.textContent = opts.title || '💾 SALVAR ARQUIVO';
+      inputEl.value = opts.suggestedBaseName || 'balinha-board';
+      if (extEl) extEl.textContent = `.${opts.ext}`;
+
+      const hasDesktopPicker = typeof window.showSaveFilePicker === 'function';
+      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      const canMobileShareFile =
+        !hasDesktopPicker &&
+        this._buildShareableFileIfSupported(
+          opts.blob,
+          `${opts.suggestedBaseName}.${opts.ext}`,
+          opts.mimeType
+        ) !== null;
+
+      if (btnPicker && btnDirect) {
+        if (hasDesktopPicker) {
+          btnPicker.hidden = false;
+          btnPicker.textContent = '📁 ESCOLHER PASTA E SALVAR';
+          btnDirect.textContent = '⬇ SALVAR EM DOWNLOADS';
+          if (hintEl) {
+            hintEl.textContent =
+              'Edite o nome acima e escolha a pasta no computador ou baixe direto.';
+          }
+        } else if (canMobileShareFile) {
+          btnPicker.hidden = false;
+          btnPicker.textContent = '📁 ESCOLHER PASTA / ARQUIVOS';
+          btnDirect.textContent = '⬇ BAIXAR EM DOWNLOADS';
+          if (hintEl) {
+            hintEl.textContent = isIOS
+              ? 'Edite o nome e toque em "Escolher Pasta / Arquivos" → "Salvar em Arquivos".'
+              : 'Edite o nome e escolha a pasta/app em "Escolher Pasta" ou baixe em Downloads.';
+          }
+        } else {
+          btnPicker.hidden = true;
+          btnDirect.textContent = '💾 SALVAR ARQUIVO';
+          if (hintEl) {
+            hintEl.textContent = 'Edite o nome acima para baixar o arquivo no seu dispositivo.';
+          }
+        }
+      }
+
+      modal.hidden = false;
+      setTimeout(() => {
+        try {
+          inputEl.focus();
+          inputEl.select();
+        } catch (_) {}
+      }, 30);
+    }
+
+    closeSaveFileModal() {
+      const modal = document.getElementById('save-file-modal');
+      if (modal) modal.hidden = true;
+      this._pendingSaveModal = null;
+    }
+
+    _triggerAnchorDownload(blob, fileName) {
       const url = URL.createObjectURL(blob);
-
-      const bpm = Math.round((this.config.sweepSpeedRadPerSec / TWO_PI) * 60 * 4);
-      const noteKey = (NOTE_NAMES_PT[this.config.rootSemitone]?.key || 'C').replace('#', 's');
-      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-      const fileName = `balinha-set-${bpm}bpm-${noteKey}-${stamp}.json`;
-
       const a = document.createElement('a');
       a.href = url;
       a.download = fileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    async _confirmSaveModalWithPicker() {
+      const opts = this._pendingSaveModal;
+      if (!opts) return;
+      const fileName = this._getSanitizedModalFileName();
+
+      // 1. PC (Chrome / Edge / Opera): janela nativa "Salvar Como..." p/ escolher qualquer pasta!
+      if (typeof window.showSaveFilePicker === 'function') {
+        try {
+          const acceptMap = {};
+          acceptMap[opts.mimeType] = [`.${opts.ext}`];
+          const handle = await window.showSaveFilePicker({
+            suggestedName: fileName,
+            types: [
+              {
+                description: opts.pickerDesc || `Arquivo (.${opts.ext})`,
+                accept: acceptMap,
+              },
+            ],
+          });
+          const writable = await handle.createWritable();
+          await writable.write(opts.blob);
+          await writable.close();
+          this.closeSaveFileModal();
+          this.showLiveIoFeedback(`💾 SALVO EM: ${handle.name || fileName}`, 'ok', 3800);
+          this.audio.playUiClick(true);
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            return;
+          }
+        }
+      }
+
+      // 2. Celular (iOS "Salvar em Arquivos" e Android "Gerenciador de Arquivos / Drive / Apps"):
+      const shareFile = this._buildShareableFileIfSupported(opts.blob, fileName, opts.mimeType);
+      if (shareFile) {
+        try {
+          await navigator.share({
+            files: [shareFile],
+            title: fileName,
+          });
+          this.closeSaveFileModal();
+          this.showLiveIoFeedback(`💾 SALVO: ${fileName}`, 'ok', 3500);
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            return;
+          }
+        }
+      }
+
+      // 3. Fallback caso o seletor nativo não esteja disponível
+      this._confirmSaveModalDirectDownload();
+    }
+
+    _confirmSaveModalDirectDownload() {
+      const opts = this._pendingSaveModal;
+      if (!opts) return;
+      const fileName = this._getSanitizedModalFileName();
+      this._triggerAnchorDownload(opts.blob, fileName);
+      this.closeSaveFileModal();
+      this.showLiveIoFeedback(`💾 BAIXADO: ${fileName}`, 'ok', 3800);
+      this.audio.playUiClick(true);
+    }
+
+    downloadLiveSetFile() {
+      const payload = this.serializeLiveSetPayload();
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const bpm = Math.round((this.config.sweepSpeedRadPerSec / TWO_PI) * 60 * 4);
+      const noteKey = (NOTE_NAMES_PT[this.config.rootSemitone]?.key || 'C').replace('#', 's');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      const baseName = `balinha-set-${bpm}bpm-${noteKey}-${stamp}`;
 
       this.saveToLocalStorageNow();
-      this.showLiveIoFeedback(`💾 SALVO: ${fileName}`, 'ok', 3500);
       this.audio.playUiClick(true);
+
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      this.openSaveFileModal({
+        title: '💾 SALVAR LIVE SET (.JSON)',
+        suggestedBaseName: baseName,
+        ext: 'json',
+        mimeType: 'application/json',
+        pickerDesc: 'Balinha Board Live Set (.json)',
+        blob,
+      });
     }
 
     importLiveSetFile(file) {
@@ -1833,8 +2071,8 @@
           const text = String(reader.result || '').trim();
           const parsed = JSON.parse(text);
           this.applyLiveSetPayload(parsed, { persistLocal: true, syncUI: true });
-          if (window.location.hash.startsWith('#set=')) {
-            history.replaceState(null, '', window.location.pathname + window.location.search);
+          if (window.location.search.includes('s=') || window.location.hash.startsWith('#set=')) {
+            history.replaceState(null, '', window.location.pathname);
           }
           this.showLiveIoFeedback(`📂 SET CARREGADO: ${file.name}`, 'ok', 3500);
           this.audio.playUiClick(true);
@@ -1853,47 +2091,109 @@
     copyShareableLiveSetLink() {
       try {
         const token = this.encodeCompactLiveSetToken();
-        const baseUrl = window.location.href.split('#')[0];
-        const shareUrl = `${baseUrl}#set=${token}`;
-        history.replaceState(null, '', `#set=${token}`);
+        const baseClean = window.location.href.split('?')[0].split('#')[0];
+        const shareUrl = `${baseClean}?s=${token}`;
+
+        // 1. Copia sincronamente no mesmo tick do toque (100% compatível c/ Safari e Chrome no iPhone!)
+        const syncOk = this._copyTextSyncIOS(shareUrl);
+
+        // 2. Também grava pela Clipboard API moderna sem bloquear a resposta visual
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(shareUrl).catch(() => {});
+        }
+
+        // 3. Atualiza a barra de endereço usando ?s= (preservado em redirecionamentos iOS/Chrome)
+        try {
+          history.replaceState(null, '', `?s=${token}`);
+        } catch (_) {}
+
         this.saveToLocalStorageNow();
 
-        const onCopied = () => {
-          this.showLiveIoFeedback('🔗 LINK DO SET COPIADO P/ ÁREA DE TRANSFERÊNCIA!', 'ok', 3500);
-          this.audio.playUiClick(true);
-        };
-
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(shareUrl).then(onCopied).catch(() => {
-            this._fallbackCopyText(shareUrl);
-            onCopied();
-          });
-        } else {
-          this._fallbackCopyText(shareUrl);
-          onCopied();
+        const btnShare = document.getElementById('btn-share-set');
+        if (btnShare) {
+          if (this._shareBtnTimer) clearTimeout(this._shareBtnTimer);
+          btnShare.textContent = '✓ COPIADO!';
+          btnShare.classList.add('is-copied');
+          this._shareBtnTimer = setTimeout(() => {
+            btnShare.textContent = '🔗 LINK';
+            btnShare.classList.remove('is-copied');
+          }, 2200);
         }
+
+        this.showLiveIoFeedback(
+          syncOk || (navigator.clipboard && navigator.clipboard.writeText)
+            ? '🔗 LINK DO SET COPIADO! SÓ COLAR E ENVIAR'
+            : '🔗 LINK GERADO NA BARRA DE ENDEREÇO ACIMA!',
+          'ok',
+          3500
+        );
+        this.audio.playUiClick(true);
       } catch (_) {
         this.showLiveIoFeedback('⚠ NÃO FOI POSSÍVEL GERAR O LINK', 'warn', 3200);
       }
     }
 
-    _fallbackCopyText(text) {
+    _copyTextSyncIOS(text) {
       const ta = document.createElement('textarea');
       ta.value = text;
-      ta.setAttribute('readonly', '');
+      // Evita zoom automático do iOS (fontSize >= 16px) e contorna body { user-select: none } no WebKit!
       ta.style.position = 'fixed';
-      ta.style.opacity = '0';
+      ta.style.top = '0';
+      ta.style.left = '0';
+      ta.style.width = '2em';
+      ta.style.height = '2em';
+      ta.style.padding = '0';
+      ta.style.border = 'none';
+      ta.style.outline = 'none';
+      ta.style.boxShadow = 'none';
+      ta.style.background = 'transparent';
+      ta.style.opacity = '0.01';
+      ta.style.fontSize = '16px';
+      ta.style.userSelect = 'text';
+      ta.style.webkitUserSelect = 'text';
       document.body.appendChild(ta);
-      ta.select();
+
+      let copied = false;
       try {
-        document.execCommand('copy');
+        ta.focus({ preventScroll: true });
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        copied = Boolean(document.execCommand('copy'));
       } catch (_) {
-        // Ignora
+        copied = false;
       }
       document.body.removeChild(ta);
+      return copied;
+    }
+
+    _disarmFactoryConfirm() {
+      this._confirmFactoryArmed = false;
+      if (this._confirmFactoryTimer) {
+        clearTimeout(this._confirmFactoryTimer);
+        this._confirmFactoryTimer = null;
+      }
+      const btn = document.getElementById('btn-factory-set');
+      if (btn) {
+        btn.classList.remove('is-confirming');
+        btn.textContent = '↺ FÁBRICA';
+      }
+    }
+
+    _disarmClearConfirm() {
+      this._confirmClearArmed = false;
+      if (this._confirmClearTimer) {
+        clearTimeout(this._confirmClearTimer);
+        this._confirmClearTimer = null;
+      }
+      const btn = document.getElementById('btn-clear');
+      if (btn) {
+        btn.classList.remove('is-confirming');
+        btn.textContent = '🗑 ZERAR';
+      }
     }
 
     restoreFactoryLiveSet() {
+      this._disarmFactoryConfirm();
       const defaultScenes = this._createDefaultScenes();
       for (let i = 0; i < defaultScenes.length; i++) {
         this.applyDrumPresetToScene(defaultScenes[i], defaultScenes[i].drumStyle);
@@ -1913,8 +2213,8 @@
         scenes: defaultScenes,
       };
       this.applyLiveSetPayload(factoryPayload, { persistLocal: true, syncUI: true });
-      if (window.location.hash.startsWith('#set=')) {
-        history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (window.location.search.includes('s=') || window.location.hash.startsWith('#set=')) {
+        history.replaceState(null, '', window.location.pathname);
       }
       this.showLiveIoFeedback('↺ PRESETS DE FÁBRICA RESTAURADOS!', 'ok', 3200);
       this.audio.playUiClick(true);
@@ -3918,6 +4218,7 @@
       this.sceneAnchorSwept = this.totalRadiansSwept;
       this.lastDrumGlobalStep = -1;
       this.lastScheduledDrumGlobalStep = -1;
+      this._reanchorAudioClock();
 
       this._syncAudioDrumFromPlayScene();
       this.warmSceneAudio(this.scenes[targetIdx]);
@@ -4017,13 +4318,52 @@
       }
     }
 
-    scheduleUpcomingAudio() {
+    _reanchorAudioClock(frameTimeSec) {
+      if (this.audio && this.audio.isReady() && !this.config.paused) {
+        const refPerf =
+          typeof frameTimeSec === 'number' ? frameTimeSec : performance.now() * 0.001;
+        this._audioAnchorSec = this.audio.ctx.currentTime + 0.025;
+        this._perfAnchorSec = refPerf;
+      } else {
+        this._audioAnchorSec = null;
+      }
+    }
+
+    /**
+     * Retorna o tempo contínuo do AudioContext sem os saltos em degrau de 20-40ms do Android
+     * (usa PLL suave de 1.5% acima do piso do callback AAudio + mesmo timestamp do rAF p/ < 0.4ms de jitter!)
+     */
+    _getSmoothedAudioNow(frameTimeSec) {
+      const rawAudioNow = this.audio.ctx.currentTime;
+      const perfNow =
+        typeof frameTimeSec === 'number' ? frameTimeSec : performance.now() * 0.001;
+      const targetAudio = rawAudioNow + 0.025;
+      if (this._audioAnchorSec === null) {
+        this._audioAnchorSec = targetAudio;
+        this._perfAnchorSec = perfNow;
+        return targetAudio;
+      }
+      const estimated = this._audioAnchorSec + (perfNow - this._perfAnchorSec);
+      const drift = targetAudio - estimated;
+      if (Math.abs(drift) > 0.16) {
+        this._audioAnchorSec = targetAudio;
+        this._perfAnchorSec = perfNow;
+        return targetAudio;
+      }
+      this._audioAnchorSec += drift * 0.015;
+      const smoothed = this._audioAnchorSec + (perfNow - this._perfAnchorSec);
+      return Math.max(rawAudioNow + 0.005, smoothed);
+    }
+
+    scheduleUpcomingAudio(frameTimeSec) {
       if (this.config.paused || !this.audio.enabled || !this.audio.isReady()) return;
 
       const omega = this.config.sweepSpeedRadPerSec;
       if (omega <= 0.01) return;
 
-      const audioNow = this.audio.ctx.currentTime;
+      const rawAudioNow = this.audio.ctx.currentTime;
+      const smoothAudioNow = this._getSmoothedAudioNow(frameTimeSec);
+      const minSafeTime = rawAudioNow + AUDIO_SAFETY_FLOOR_SEC;
       const sNow = this.totalRadiansSwept;
       const sMax = sNow + omega * AUDIO_LOOKAHEAD_SEC;
 
@@ -4048,11 +4388,14 @@
         for (let g = gStart; g <= gEnd; g++) {
           const hitSwept = this.sceneAnchorSwept + g * drumStepRad;
           if (hitSwept >= switchS - 0.0005) break;
-          const delaySec = Math.max(AUDIO_SAFETY_FLOOR_SEC, (hitSwept - sNow) / omega);
+          const exactWhen = Math.max(
+            minSafeTime,
+            smoothAudioNow + (hitSwept - sNow) / omega
+          );
           this.scheduleDrumStepAudioForScene(
             playScene,
             g % playScene.drumSteps,
-            audioNow + delaySec
+            exactWhen
           );
           this.lastScheduledDrumGlobalStep = g;
         }
@@ -4067,9 +4410,9 @@
         if (t.targetSwept <= sMax) {
           const synth = t.synthOverride || playScene.synths[t.synthIdx];
           if (synth && (t.synthOverride || synth.enabled)) {
-            const delaySec = Math.max(
-              AUDIO_SAFETY_FLOOR_SEC,
-              (t.targetSwept - sNow) / omega
+            const exactWhen = Math.max(
+              minSafeTime,
+              smoothAudioNow + (t.targetSwept - sNow) / omega
             );
             const chordFreqs = this.buildDiatonicChord(t);
             this.audio.playNoteBloom(
@@ -4077,14 +4420,14 @@
               Boolean(t.isChord),
               chordFreqs,
               synth,
-              audioNow + delaySec
+              exactWhen
             );
           }
           t.audioScheduled = true;
         }
       }
 
-      // 3. Se a virada de quadradinho está dentro dos próximos ~110ms, já pré-agenda o tempo 1 da NOVA cena!
+      // 3. Se a virada de quadradinho está dentro dos próximos ~200ms, já pré-agenda o tempo 1 da NOVA cena!
       if (hasSwitch && sMax >= switchS) {
         const nextScene = this.scenes[this.queuedSceneIdx];
         if (!this.queuedNextTargets) {
@@ -4102,14 +4445,14 @@
           const gEndNext = Math.floor(nextRelEnd / nextDrumRad);
           for (let g = gStartNext; g <= gEndNext; g++) {
             const hitSwept = switchS + g * nextDrumRad;
-            const delaySec = Math.max(
-              AUDIO_SAFETY_FLOOR_SEC,
-              (hitSwept - sNow) / omega
+            const exactWhen = Math.max(
+              minSafeTime,
+              smoothAudioNow + (hitSwept - sNow) / omega
             );
             this.scheduleDrumStepAudioForScene(
               nextScene,
               g % nextScene.drumSteps,
-              audioNow + delaySec
+              exactWhen
             );
             this.queuedNextDrumStepScheduled = g;
           }
@@ -4121,9 +4464,9 @@
           if (nt.targetSwept <= sMax) {
             const nSynth = nextScene.synths[nt.synthIdx];
             if (nSynth && nSynth.enabled) {
-              const delaySec = Math.max(
-                AUDIO_SAFETY_FLOOR_SEC,
-                (nt.targetSwept - sNow) / omega
+              const exactWhen = Math.max(
+                minSafeTime,
+                smoothAudioNow + (nt.targetSwept - sNow) / omega
               );
               const chordFreqs = this.buildDiatonicChord(nt);
               this.audio.playNoteBloom(
@@ -4131,7 +4474,7 @@
                 Boolean(nt.isChord),
                 chordFreqs,
                 nSynth,
-                audioNow + delaySec
+                exactWhen
               );
             }
             nt.audioScheduled = true;
@@ -4747,7 +5090,8 @@
         btn.dataset.step = String(s);
         this.refreshStepButtonVisual(btn, s, cols);
 
-        // Clique esquerdo: aplica (Nota escolhida ou AUTO + Nota Única ou Acorde) ou desliga se já for igual!
+        // Ciclo por toque (funciona no celular e PC!):
+        // 1º clique: Nota Única (●) ou o modo selecionado | 2º clique: Acorde (◆) | 3º clique: Apaga!
         btn.addEventListener('click', () => {
           const syn = this.getActiveSynth();
           const curLevel = syn.rhythmPattern[s] || 0;
@@ -4757,8 +5101,11 @@
 
           if (curLevel === 0) {
             this.setSynthStepData(this.activeSynthIdx, s, bType, bNote, true);
-          } else if (curNote !== bNote || curLevel !== bType) {
+          } else if (bNote !== null && curNote !== bNote) {
             this.setSynthStepData(this.activeSynthIdx, s, bType, bNote, true);
+          } else if (curLevel === 1) {
+            const keepNote = bNote !== null ? bNote : curNote;
+            this.setSynthStepData(this.activeSynthIdx, s, 2, keepNote, true);
           } else {
             this.setSynthStepData(this.activeSynthIdx, s, 0, null, false);
           }
@@ -4886,9 +5233,12 @@
         btn.dataset.step = String(s);
         this.refreshDrumStepPadVisual(btn, s, cols);
 
+        // Ciclo por toque (funciona no celular e PC!):
+        // 1º clique: batida normal (●) | 2º clique: batida com Eco (◆) | 3º clique: apaga!
         btn.addEventListener('click', () => {
           const curTrack = this.getEditScene().drumTracks[this.selectedDrumSample];
-          const next = curTrack[s] > 0 ? 0 : 1;
+          const curVal = curTrack[s] || 0;
+          const next = curVal === 0 ? 1 : curVal === 1 ? 2 : 0;
           this.setDrumStepValue(s, next);
         });
 
@@ -5153,6 +5503,7 @@
       this.sceneAnchorSwept = 0;
       this.lastDrumGlobalStep = -1;
       this.lastScheduledDrumGlobalStep = -1;
+      this._reanchorAudioClock();
 
       if (this.queuedSceneIdx !== null) {
         const curPlay = this.getPlayScene();
@@ -5197,12 +5548,20 @@
       this.audio.playUiClick(syn.enabled);
     }
 
-    syncSpeedLabel() {
+    syncSpeedLabel({ skipNumberInput = false, skipSlider = false } = {}) {
       const speedVal = document.getElementById('val-speed');
+      const bpmInput = document.getElementById('input-bpm-number');
+      const speedSlider = document.getElementById('input-speed');
       const v = this.config.sweepSpeedRadPerSec;
-      const bpm = Math.round((v / TWO_PI) * 60 * 4);
+      const bpm = Math.max(15, Math.min(240, Math.round((v / TWO_PI) * 60 * 4)));
       if (speedVal) {
-        speedVal.textContent = `${bpm} BPM (${v.toFixed(2)} rad/s)`;
+        speedVal.textContent = `${v.toFixed(2)} rad/s`;
+      }
+      if (bpmInput && !skipNumberInput) {
+        bpmInput.value = String(bpm);
+      }
+      if (speedSlider && !skipSlider) {
+        speedSlider.value = String(v);
       }
       this.audio.syncDelayToSweep(v, 4);
     }
@@ -5211,14 +5570,16 @@
       const btnAudio = document.getElementById('btn-audio');
       if (!btnAudio) return;
       if (!this.audio.enabled) {
-        btnAudio.textContent = 'SOM GERAL: OFF';
-        btnAudio.classList.remove('is-on');
+        btnAudio.textContent = '🔇 SOM: OFF';
+        btnAudio.classList.remove('is-on', 'is-needs-unlock');
       } else if (this.audio.isReady()) {
-        btnAudio.textContent = 'SOM GERAL: ON';
+        btnAudio.textContent = '🔊 SOM: ON';
         btnAudio.classList.add('is-on');
+        btnAudio.classList.remove('is-needs-unlock');
       } else {
-        btnAudio.textContent = 'CLIQUE P/ SOM';
-        btnAudio.classList.add('is-on');
+        btnAudio.textContent = '🔊 CLIQUE P/ SOM';
+        btnAudio.classList.remove('is-on');
+        btnAudio.classList.add('is-needs-unlock');
       }
     }
 
@@ -5477,9 +5838,82 @@
 
       if (btnFactorySet) {
         btnFactorySet.addEventListener('click', () => {
+          if (!this._confirmFactoryArmed) {
+            this._confirmFactoryArmed = true;
+            btnFactorySet.classList.add('is-confirming');
+            btnFactorySet.textContent = '⚠ FÁBRICA?';
+            this.showLiveIoFeedback(
+              '⚠ TOQUE NOVAMENTE EM "⚠ FÁBRICA?" PARA RESTAURAR OS PRESETS DE FÁBRICA',
+              'warn',
+              3600
+            );
+            this.audio.playUiClick(false);
+            this._confirmFactoryTimer = setTimeout(() => {
+              this._disarmFactoryConfirm();
+            }, 3600);
+            return;
+          }
           this.restoreFactoryLiveSet();
         });
       }
+
+      // Eventos do Modal de Salvamento (Renomear + Escolher Local p/ .json e Áudio REC)
+      const saveModal = document.getElementById('save-file-modal');
+      const inputSaveFilename = document.getElementById('input-save-filename');
+      const btnSaveModalPicker = document.getElementById('btn-save-modal-picker');
+      const btnSaveModalDirect = document.getElementById('btn-save-modal-direct');
+      const btnSaveModalCancel = document.getElementById('btn-save-modal-cancel');
+      const btnSaveModalClose = document.getElementById('btn-save-modal-close');
+
+      if (btnSaveModalPicker) {
+        btnSaveModalPicker.addEventListener('click', () => {
+          this._confirmSaveModalWithPicker();
+        });
+      }
+      if (btnSaveModalDirect) {
+        btnSaveModalDirect.addEventListener('click', () => {
+          this._confirmSaveModalDirectDownload();
+        });
+      }
+      if (btnSaveModalCancel) {
+        btnSaveModalCancel.addEventListener('click', () => {
+          this.closeSaveFileModal();
+          this.audio.playUiClick(false);
+        });
+      }
+      if (btnSaveModalClose) {
+        btnSaveModalClose.addEventListener('click', () => {
+          this.closeSaveFileModal();
+          this.audio.playUiClick(false);
+        });
+      }
+      if (saveModal) {
+        saveModal.addEventListener('click', (e) => {
+          if (e.target === saveModal) {
+            this.closeSaveFileModal();
+          }
+        });
+      }
+      if (inputSaveFilename) {
+        inputSaveFilename.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (btnSaveModalPicker && !btnSaveModalPicker.hidden) {
+              this._confirmSaveModalWithPicker();
+            } else {
+              this._confirmSaveModalDirectDownload();
+            }
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            this.closeSaveFileModal();
+          }
+        });
+      }
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && saveModal && !saveModal.hidden) {
+          this.closeSaveFileModal();
+        }
+      });
 
       // Suporte a Arrastar e Soltar (Drag & Drop) de arquivo .json em qualquer lugar da janela
       let dragDepth = 0;
@@ -6013,17 +6447,57 @@
         valDrumVol.textContent = `${Math.round(v * 100)}%`;
       });
 
-      // Sistema Global
+      // Sistema Global (Slider de BPM + Campo Numérico de BPM sincronizados de 15 a 240 BPM)
       const speedSlider = document.getElementById('input-speed');
+      const bpmNumberInput = document.getElementById('input-bpm-number');
       if (speedSlider) {
         speedSlider.value = String(this.config.sweepSpeedRadPerSec);
       }
 
       speedSlider.addEventListener('input', (e) => {
         this.config.sweepSpeedRadPerSec = parseFloat(e.target.value);
-        this.syncSpeedLabel();
+        this._reanchorAudioClock();
+        this.syncSpeedLabel({ skipSlider: true });
         this.scheduleAutosave();
       });
+
+      if (bpmNumberInput) {
+        const applyTypedBpm = (rawStr, finalizeClamp) => {
+          const parsed = parseFloat(String(rawStr).replace(',', '.'));
+          if (Number.isNaN(parsed)) {
+            if (finalizeClamp) {
+              this.syncSpeedLabel();
+            }
+            return;
+          }
+          if (!finalizeClamp && (parsed < 15 || parsed > 240)) {
+            // Enquanto digita (ex: digitando "1" para formar "128"), aguarda completar antes de limitar
+            return;
+          }
+          const clampedBpm = Math.max(15, Math.min(240, Math.round(parsed)));
+          this.config.sweepSpeedRadPerSec = (clampedBpm / 240) * TWO_PI;
+          this._reanchorAudioClock();
+          this.syncSpeedLabel({ skipNumberInput: !finalizeClamp });
+          this.scheduleAutosave();
+        };
+
+        bpmNumberInput.addEventListener('input', (e) => {
+          applyTypedBpm(e.target.value, false);
+        });
+        bpmNumberInput.addEventListener('change', (e) => {
+          applyTypedBpm(e.target.value, true);
+        });
+        bpmNumberInput.addEventListener('blur', (e) => {
+          applyTypedBpm(e.target.value, true);
+        });
+        bpmNumberInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            applyTypedBpm(e.target.value, true);
+            bpmNumberInput.blur();
+          }
+        });
+      }
 
       const btnAudio = document.getElementById('btn-audio');
       btnAudio.addEventListener('click', () => {
@@ -6041,6 +6515,7 @@
       const btnPause = document.getElementById('btn-pause');
       btnPause.addEventListener('click', () => {
         this.config.paused = !this.config.paused;
+        this._reanchorAudioClock();
         if (this.config.paused) {
           this.audio.cancelPendingLookahead();
           // Desmarca agendamento dos alvos que ainda não foram cruzados p/ tocarem normalmente ao retomar!
@@ -6067,6 +6542,23 @@
 
       const btnClear = document.getElementById('btn-clear');
       btnClear.addEventListener('click', () => {
+        if (!this._confirmClearArmed) {
+          this._confirmClearArmed = true;
+          btnClear.classList.add('is-confirming');
+          btnClear.textContent = '⚠ ZERAR?';
+          this.showLiveIoFeedback(
+            `⚠ TOQUE NOVAMENTE EM "⚠ ZERAR?" PARA ZERAR O PRESET #${this.editingSceneIdx + 1}`,
+            'warn',
+            3600
+          );
+          this.audio.playUiClick(false);
+          this._confirmClearTimer = setTimeout(() => {
+            this._disarmClearConfirm();
+          }, 3600);
+          return;
+        }
+
+        this._disarmClearConfirm();
         this.audio.cancelPendingLookahead();
         this.audio.playUiClick(false);
         const editSc = this.getEditScene();
@@ -6107,6 +6599,8 @@
         }
         this.syncActiveSynthUI();
         this.syncDrumSequencerUI();
+        this.scheduleAutosave();
+        this.showLiveIoFeedback(`PRESET #${this.editingSceneIdx + 1} ZERADO!`, 'ok', 2500);
       });
 
       const getCanvasCoords = (e) => {
@@ -6212,6 +6706,7 @@
             t.closest('#btn-audio') ||
             t.closest('#btn-pause') ||
             t.closest('#btn-restart') ||
+            t.closest('#btn-clear') ||
             t.closest('#btn-rec-set') ||
             t.closest('#btn-save-set') ||
             t.closest('#btn-load-set') ||
@@ -6246,12 +6741,16 @@
     }
 
     loop(timestamp) {
+      const frameTimeSec = timestamp * 0.001;
       const rawDt = (timestamp - this.lastTimestamp) / 1000;
       this.lastTimestamp = timestamp;
+      if (rawDt > 0.1) {
+        this._reanchorAudioClock(frameTimeSec);
+      }
       const dt = Math.min(0.1, Math.max(0, rawDt));
 
       this.update(dt);
-      this.scheduleUpcomingAudio();
+      this.scheduleUpcomingAudio(frameTimeSec);
 
       const shouldRender =
         !document.hidden &&

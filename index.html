@@ -22,60 +22,99 @@
     href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261230g" />
+  <link rel="stylesheet" href="style.css?v=20261230i" />
 </head>
 <body>
   <main class="console-shell">
     <header class="console-header" id="project-io-header">
       <h1>BALINHA BOARD</h1>
       <div class="header-io-wrap">
-        <div class="live-set-io-bar" role="group" aria-label="Gravar, salvar, carregar e compartilhar projeto">
-          <button
-            type="button"
-            id="btn-rec-set"
-            class="live-io-btn io-rec"
-            title="Pausa, conta até 3 e grava o áudio limpo a partir do início no Preset selecionado (máx 5 min)"
-          >
-            ⏺ REC
-          </button>
-          <button
-            type="button"
-            id="btn-save-set"
-            class="live-io-btn io-primary"
-            title="Baixa um arquivo .json com todos os 3 Presets, Synths, Bateria, BPM e Escala"
-          >
-            💾 SALVAR SET
-          </button>
-          <button
-            type="button"
-            id="btn-load-set"
-            class="live-io-btn io-load"
-            title="Carrega um arquivo .json salvo (ou arraste o arquivo para a janela)"
-          >
-            📂 CARREGAR
-          </button>
-          <button
-            type="button"
-            id="btn-share-set"
-            class="live-io-btn io-link"
-            title="Gera e copia um link compartilhável com todo o seu projeto na URL"
-          >
-            🔗 LINK
-          </button>
-          <button
-            type="button"
-            id="btn-factory-set"
-            class="live-io-btn io-reset"
-            title="Restaura os 3 Presets originais de fábrica"
-          >
-            ↺ FÁBRICA
-          </button>
-          <input
-            type="file"
-            id="input-load-set-file"
-            accept=".json,application/json"
-            hidden
-          />
+        <div class="top-command-deck" role="toolbar" aria-label="Controles gerais, gravação e gerenciamento do projeto">
+          <!-- Faixa 1: Transporte Ao Vivo & Gravação -->
+          <div class="cmd-strip cmd-strip-transport" role="group" aria-label="Áudio, transporte e gravação">
+            <button
+              type="button"
+              id="btn-audio"
+              class="live-io-btn io-audio is-on"
+              title="Ativa ou silencia o som geral do Balinha Board"
+            >
+              🔊 CLIQUE P/ SOM
+            </button>
+            <button
+              type="button"
+              id="btn-pause"
+              class="live-io-btn io-transport"
+              title="Pausa ou retoma o giro do radar na posição atual"
+            >
+              ⏸ PAUSAR
+            </button>
+            <button
+              type="button"
+              id="btn-restart"
+              class="live-io-btn io-restart"
+              title="Reinicia todos os compassos do início (000° N) sem apagar padrões ou notas"
+            >
+              ↺ REINICIAR
+            </button>
+            <button
+              type="button"
+              id="btn-rec-set"
+              class="live-io-btn io-rec"
+              title="Pausa, conta até 3 e grava o áudio limpo a partir do início no Preset selecionado (máx 5 min)"
+            >
+              ⏺ REC
+            </button>
+          </div>
+
+          <!-- Faixa 2: Salvar, Carregar, Link e Limpeza -->
+          <div class="cmd-strip cmd-strip-project" role="group" aria-label="Salvar, carregar, link e restauração">
+            <button
+              type="button"
+              id="btn-save-set"
+              class="live-io-btn io-primary"
+              title="Escolhe nome e local para salvar arquivo .json com todos os 4 Presets, Synths, Bateria, BPM e Escala"
+            >
+              💾 SALVAR
+            </button>
+            <button
+              type="button"
+              id="btn-load-set"
+              class="live-io-btn io-load"
+              title="Carrega um arquivo .json salvo (ou arraste o arquivo para a janela)"
+            >
+              📂 CARREGAR
+            </button>
+            <button
+              type="button"
+              id="btn-share-set"
+              class="live-io-btn io-link"
+              title="Gera e copia um link compartilhável com todo o seu projeto na URL"
+            >
+              🔗 LINK
+            </button>
+            <button
+              type="button"
+              id="btn-clear"
+              class="live-io-btn io-clear"
+              title="Zera os padrões do Preset selecionado (requer confirmação)"
+            >
+              🗑 ZERAR
+            </button>
+            <button
+              type="button"
+              id="btn-factory-set"
+              class="live-io-btn io-reset"
+              title="Restaura os 4 Presets originais de fábrica (requer confirmação)"
+            >
+              ↺ FÁBRICA
+            </button>
+            <input
+              type="file"
+              id="input-load-set-file"
+              accept=".json,application/json"
+              hidden
+            />
+          </div>
         </div>
         <div id="live-io-feedback" class="live-io-feedback" aria-live="polite">
           AUTO-SAVE NO NAVEGADOR ATIVO • ARRASTE UM .JSON P/ IMPORTAR
@@ -124,47 +163,47 @@
         </div>
 
         <p class="radar-hint" id="radar-hint">PASSE O MOUSE OU CLIQUE NO RADAR PARA PLANTAR NOTAS!</p>
-
-        <!-- Andamento (BPM) & Transporte Global: abaixo do radar e acima da Escala Global -->
-        <div class="retro-card transport-under-radar">
-          <div class="speed-single-row">
-            <div class="control-group compact">
-              <div class="label-row">
-                <label for="input-speed">ANDAMENTO</label>
-                <span class="val-badge" id="val-speed">120 BPM (3.14 rad/s)</span>
-              </div>
-              <input
-                type="range"
-                id="input-speed"
-                min="0.40"
-                max="6.28"
-                step="0.02"
-                value="3.14"
-              />
-            </div>
-          </div>
-
-          <div class="button-matrix">
-            <button type="button" id="btn-audio" class="retro-btn is-on">CLIQUE P/ SOM</button>
-            <button type="button" id="btn-pause" class="retro-btn">PAUSAR RADAR</button>
-            <button
-              type="button"
-              id="btn-restart"
-              class="retro-btn action-pink"
-              title="Reinicia todos os compassos do início (000° N) sem apagar padrões ou notas"
-            >
-              ↺ REINICIAR
-            </button>
-            <button type="button" id="btn-clear" class="retro-btn action-plum">ZERAR TUDO</button>
-          </div>
-        </div>
       </section>
 
-      <!-- Coluna Direita: Escala Global -> 3 Abas de Synth -> Ritmo/Posição -> Bateria & Sistema -->
+      <!-- Coluna Direita: Escala Global & BPM -> 4 Presets -> 3 Abas de Synth -> Bateria -->
       <aside class="controls-panel">
-        <!-- 1. ESCALA GLOBAL (Compartilhada pelos 3 Synths) -->
+        <!-- 1. BATIDAS POR MINUTO + AFINAÇÃO & ESCALA GLOBAL (Compartilhada pelos 3 Synths) -->
         <section class="retro-card">
           <h2 class="card-title">AFINAÇÃO &amp; ESCALA GLOBAL DOS SYNTHS</h2>
+
+          <div class="bpm-control-box">
+            <div class="label-row bpm-label-row">
+              <label for="input-bpm-number">BATIDAS POR MINUTO</label>
+              <div class="bpm-readout-group">
+                <div class="bpm-number-wrap">
+                  <input
+                    type="number"
+                    id="input-bpm-number"
+                    class="bpm-number-input"
+                    inputmode="numeric"
+                    min="15"
+                    max="240"
+                    step="1"
+                    value="120"
+                    aria-label="Digitar Batidas por Minuto (de 15 a 240 BPM)"
+                  />
+                  <span class="bpm-unit-tag">BPM</span>
+                </div>
+                <span class="val-badge bpm-rad-badge" id="val-speed">3.14 rad/s</span>
+              </div>
+            </div>
+            <input
+              type="range"
+              id="input-speed"
+              class="bpm-range-slider"
+              min="0.3927"
+              max="6.2832"
+              step="0.005"
+              value="3.1416"
+              aria-label="Controle deslizante de Batidas por Minuto"
+            />
+          </div>
+
           <div class="scale-top-grid">
             <div class="field-cell">
               <label for="select-root">NOTA (TÔNICA)</label>
@@ -464,7 +503,7 @@
                     </button>
                   </div>
                 </div>
-                <span class="step-legend">Esq.: Aplicar/Off | Dir.: ●/◆</span>
+                <span class="step-legend">1x: ● Nota | 2x: ◆ Acorde | 3x: Off</span>
               </div>
               <div id="step-grid" class="step-grid" data-steps="16" aria-label="Grade de passos rítmicos"></div>
             </div>
@@ -680,7 +719,7 @@
                   </button>
                 </div>
               </div>
-              <span class="step-legend">Clique: ● | Dir.: ◆ Eco</span>
+              <span class="step-legend">1x: ● | 2x: ◆ Eco | 3x: Off</span>
             </div>
             <div id="drum-step-grid" class="step-grid drum-step-grid" data-steps="16" aria-label="Compasso da bateria"></div>
           </div>
@@ -700,10 +739,63 @@
         @caetanyyy
       </a>
     </footer>
+
+    <!-- Modal 16-Bit para Renomear e Escolher Onde Salvar (.json e Áudio REC) -->
+    <div
+      id="save-file-modal"
+      class="retro-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="save-modal-title"
+      hidden
+    >
+      <div class="retro-modal-card">
+        <div class="retro-modal-header">
+          <h3 id="save-modal-title" class="retro-modal-title">💾 SALVAR ARQUIVO</h3>
+          <button
+            type="button"
+            id="btn-save-modal-close"
+            class="retro-modal-close"
+            aria-label="Fechar janela de salvamento"
+          >
+            ✕
+          </button>
+        </div>
+
+        <label for="input-save-filename" class="retro-modal-label">NOME DO ARQUIVO:</label>
+        <div class="save-filename-row">
+          <input
+            type="text"
+            id="input-save-filename"
+            class="save-filename-input"
+            maxlength="80"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <span id="save-modal-ext" class="save-filename-ext">.json</span>
+        </div>
+
+        <p id="save-modal-hint" class="retro-modal-hint">
+          Escolha onde salvar ou baixe diretamente no navegador.
+        </p>
+
+        <div class="retro-modal-actions">
+          <button type="button" id="btn-save-modal-picker" class="live-io-btn io-primary modal-action-btn">
+            📁 ESCOLHER ONDE SALVAR
+          </button>
+          <button type="button" id="btn-save-modal-direct" class="live-io-btn io-load modal-action-btn">
+            ⬇ BAIXAR DIRETO
+          </button>
+          <button type="button" id="btn-save-modal-cancel" class="live-io-btn io-reset modal-cancel-btn">
+            CANCELAR
+          </button>
+        </div>
+      </div>
+    </div>
   </main>
 
-  <script defer src="sprites.js?v=20261230g"></script>
-  <script defer src="audio.js?v=20261230g"></script>
-  <script defer src="radar.js?v=20261230g"></script>
+  <script defer src="sprites.js?v=20261230i"></script>
+  <script defer src="audio.js?v=20261230i"></script>
+  <script defer src="radar.js?v=20261230i"></script>
 </body>
 </html>
