@@ -7,13 +7,17 @@
     BAYER_4X4,
     FLOWER_PALETTES,
     SHARK_PALETTES,
+    CANDY_PALETTES,
     BUD_SPRITE,
     FIN_SPRITE,
+    CANDY_POP_SPRITE,
     FLOWER_TEMPLATES,
     SHARK_TEMPLATES,
+    CANDY_TEMPLATES,
     drawPixelSprite,
     drawGardenPlant,
     drawAquariumShark,
+    drawJarCandy,
     drawPixelLine,
     drawPixelCircle,
     RetroAudio,
@@ -48,6 +52,32 @@
   const ANGLE_QUANT_MASK = 4095;
   const AUDIO_LOOKAHEAD_SEC = 0.11;        // Olha 110ms à frente dentro do próprio rAF (sem setInterval concorrente!)
   const AUDIO_SAFETY_FLOOR_SEC = 0.008;    // Margem mínima de 8ms à frente do ponteiro da thread de áudio
+  const NUM_LIVE_SCENES = 4;
+  const LIVE_SET_STORAGE_KEY = 'balinha_board_liveset_v3';
+
+  function utf8ToBase64Url(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    let out = btoa(bin).split('+').join('-').split('/').join('_');
+    while (out.endsWith('=')) {
+      out = out.slice(0, -1);
+    }
+    return out;
+  }
+
+  function base64UrlToUtf8(b64url) {
+    let b64 = b64url.split('-').join('+').split('_').join('/');
+    while (b64.length % 4 !== 0) b64 += '=';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  }
   const MIN_RENDER_INTERVAL_MS = 1000 / 60 - 1.5; // VSync liso em 60Hz (só limita telas de 120Hz)
 
   const DRUM_SAMPLES = ['kick', 'snare', 'clap', 'ch', 'oh', 'rim'];
@@ -331,7 +361,7 @@
       );
 
       this.config = {
-        themeMode: 'flowers',
+        themeMode: 'candies',
         sweepSpeedRadPerSec: 3.14, // ~120 BPM
         trailArcRad: 1.15,
         // No mobile, Dither Bayer fica sempre OFF (elimina leitura extra da matriz 65KB por pixel e facilita compressão da GPU)
@@ -387,6 +417,8 @@
 
       this.aquariumSharks = [];
       this.aquariumBubbles = [];
+      this.jarCandies = [];
+      this.jarSparkles = [];
       this.kelpStalks = [
         { x: 18, h: 16, phase: 0.2, c1: '#17734d', c2: '#3df2a3' },
         { x: 22, h: 11, phase: 1.1, c1: '#17734d', c2: '#3df2a3' },
@@ -408,6 +440,9 @@
       this.isViewportVisible = true;
       this.lastRenderTimestamp = 0;
       this.noteTagCache = new Map();
+      this._autosaveTimer = null;
+      this._ioFeedbackTimer = null;
+      this._initialBootSource = 'factory';
 
       this.stats = {
         spawned: 0,
@@ -420,8 +455,12 @@
       for (let scIdx = 0; scIdx < this.scenes.length; scIdx++) {
         this.applyDrumPresetToScene(this.scenes[scIdx], this.scenes[scIdx].drumStyle);
       }
+
+      // Carrega automaticamente da URL (#set=...) ou do último Auto-Save no navegador (localStorage)
+      this._loadInitialSavedOrSharedState();
       this._syncAudioDrumFromPlayScene();
 
+      this.initCandyJarBackdrop();
       this.initGardenBackdrop();
       this.initAquariumBackdrop();
       this.initBaseLookupTables();
@@ -615,6 +654,53 @@
           drumSteps: 16,
           drumTracks: makeEmptyTracks(16),
         },
+        // PRESET 4: Arcade 16-Bit & Electro (Chiptune Pulse + FM Slap Bass + Harpa Cristal + Kit 16-Bit)
+        {
+          sceneIdx: 3,
+          synths: [
+            this._makeSynthState(0, {
+              enabled: true,
+              timbre: 'chip_pulse',
+              volume: 0.84,
+              cutoff: 1.10,
+              echoSend: 0.22,
+              rhythmPresetKey: 'galope_rpg',
+              baseSteps: 16,
+              melodyMotion: 'arp_up',
+              meanRadiansPerTarget: 0.85,
+            }),
+            this._makeSynthState(1, {
+              enabled: true,
+              timbre: 'fm_slap_bass',
+              volume: 0.86,
+              cutoff: 1.0,
+              echoSend: 0.14,
+              rhythmPresetKey: 'samba_16',
+              baseSteps: 16,
+              melodyMotion: 'arp_down',
+              meanRadiansPerTarget: 1.05,
+            }),
+            this._makeSynthState(2, {
+              enabled: true,
+              timbre: 'crystal_harp',
+              volume: 0.68,
+              cutoff: 1.15,
+              echoSend: 0.34,
+              rhythmPresetKey: 'euclid_5_8',
+              baseSteps: 8,
+              melodyMotion: 'wave',
+              meanRadiansPerTarget: 1.35,
+            }),
+          ],
+          drumEnabled: true,
+          drumKit: '16bit',
+          drumVolume: 0.86,
+          drumStyle: 'electro_808',
+          drumBaseSteps: 16,
+          drumLoopFactor: 1,
+          drumSteps: 16,
+          drumTracks: makeEmptyTracks(16),
+        },
       ];
     }
 
@@ -686,8 +772,843 @@
     }
 
     // ========================================================================
-    // 1. JARDIM 16-BIT & 2. AQUÁRIO 16-BIT
+    // PERSISTÊNCIA DO LIVE SET: ARQUIVO .JSON + AUTO-SAVE + LINK NA URL (#set=)
     // ========================================================================
+    showLiveIoFeedback(msg, tone = 'ok', durationMs = 3000) {
+      const el = document.getElementById('live-io-feedback');
+      if (!el) return;
+      if (this._ioFeedbackTimer) {
+        clearTimeout(this._ioFeedbackTimer);
+      }
+      el.textContent = msg;
+      el.classList.toggle('is-ok', tone === 'ok');
+      el.classList.toggle('is-warn', tone === 'warn');
+      if (durationMs > 0) {
+        this._ioFeedbackTimer = setTimeout(() => {
+          el.textContent = 'AUTO-SAVE NO NAVEGADOR ATIVO • ARRASTE UM .JSON P/ IMPORTAR';
+          el.classList.remove('is-ok', 'is-warn');
+        }, durationMs);
+      }
+    }
+
+    serializeLiveSetPayload() {
+      return {
+        app: 'balinha-board',
+        version: 1,
+        savedAt: new Date().toISOString(),
+        global: {
+          sweepSpeedRadPerSec: Number(this.config.sweepSpeedRadPerSec.toFixed(4)),
+          rootSemitone: this.config.rootSemitone,
+          scaleKey: this.config.scaleKey,
+          baseOctave: this.config.baseOctave,
+          octaves: this.config.octaves,
+          themeMode: this.config.themeMode,
+        },
+        activeSceneIdx: this.playingSceneIdx,
+        scenes: this.scenes.map((sc, scIdx) => ({
+          sceneIdx: scIdx,
+          synths: sc.synths.map((s, sIdx) => ({
+            synthIdx: sIdx,
+            enabled: Boolean(s.enabled),
+            timbre: s.timbre,
+            volume: Number(s.volume.toFixed(3)),
+            cutoff: Number(s.cutoff.toFixed(3)),
+            echoSend: Number(s.echoSend.toFixed(3)),
+            spawnMode: s.spawnMode,
+            rhythmPresetKey: s.rhythmPresetKey,
+            baseSteps: s.baseSteps,
+            loopFactor: s.loopFactor,
+            rhythmPattern: [...s.rhythmPattern],
+            stepNotes: [...s.stepNotes],
+            melodyMotion: s.melodyMotion,
+            meanRadiansPerTarget: Number(s.meanRadiansPerTarget.toFixed(3)),
+          })),
+          drumEnabled: Boolean(sc.drumEnabled),
+          drumKit: sc.drumKit,
+          drumVolume: Number(sc.drumVolume.toFixed(3)),
+          drumStyle: sc.drumStyle,
+          drumBaseSteps: sc.drumBaseSteps,
+          drumLoopFactor: sc.drumLoopFactor,
+          drumTracks: {
+            kick: [...sc.drumTracks.kick],
+            snare: [...sc.drumTracks.snare],
+            clap: [...sc.drumTracks.clap],
+            ch: [...sc.drumTracks.ch],
+            oh: [...sc.drumTracks.oh],
+            rim: [...sc.drumTracks.rim],
+          },
+        })),
+      };
+    }
+
+    encodeCompactLiveSetToken(payload = this.serializeLiveSetPayload()) {
+      const g = payload.global || {};
+      const compactScenes = (payload.scenes || []).map((sc) => {
+        const cSynths = (sc.synths || []).map((s) => {
+          const patStr = (s.rhythmPattern || [])
+            .map((v) => Math.max(0, Math.min(2, Number(v) || 0)))
+            .join('');
+          const sparseNotes = [];
+          (s.stepNotes || []).forEach((nVal, idx) => {
+            if (nVal !== null && nVal !== undefined && Number.isInteger(nVal)) {
+              sparseNotes.push([idx, nVal]);
+            }
+          });
+          return [
+            s.enabled ? 1 : 0,
+            s.timbre,
+            Number((s.volume ?? 0.85).toFixed(2)),
+            Number((s.cutoff ?? 1.0).toFixed(2)),
+            Number((s.echoSend ?? 0.3).toFixed(2)),
+            s.spawnMode,
+            s.rhythmPresetKey,
+            s.baseSteps,
+            s.loopFactor,
+            patStr,
+            sparseNotes,
+            s.melodyMotion,
+            Number((s.meanRadiansPerTarget ?? 1.0).toFixed(2)),
+          ];
+        });
+        const trackStrs = DRUM_SAMPLES.map((k) =>
+          ((sc.drumTracks && sc.drumTracks[k]) || [])
+            .map((v) => Math.max(0, Math.min(2, Number(v) || 0)))
+            .join('')
+        );
+        return [
+          cSynths,
+          [
+            sc.drumEnabled ? 1 : 0,
+            sc.drumKit,
+            Number((sc.drumVolume ?? 0.85).toFixed(2)),
+            sc.drumStyle,
+            sc.drumBaseSteps,
+            sc.drumLoopFactor,
+            trackStrs,
+          ],
+        ];
+      });
+
+      const compactRoot = [
+        1,
+        [
+          Number((g.sweepSpeedRadPerSec ?? 3.14).toFixed(3)),
+          g.rootSemitone ?? 0,
+          g.scaleKey || 'minor_pentatonic',
+          g.baseOctave ?? 3,
+          g.octaves ?? 2,
+          g.themeMode === 'sharks' ? 1 : g.themeMode === 'flowers' ? 2 : 0,
+          payload.activeSceneIdx ?? 0,
+        ],
+        compactScenes,
+      ];
+      return utf8ToBase64Url(JSON.stringify(compactRoot));
+    }
+
+    decodeCompactLiveSetToken(token) {
+      const parsed = JSON.parse(base64UrlToUtf8(token));
+      if (!Array.isArray(parsed) || parsed[0] !== 1 || !Array.isArray(parsed[2])) {
+        throw new Error('Token de URL inválido');
+      }
+      const gArr = parsed[1] || [];
+      const scenes = parsed[2].map((scTuple, scIdx) => {
+        const synArr = scTuple[0] || [];
+        const dArr = scTuple[1] || [];
+        const synths = synArr.map((sa, sIdx) => {
+          const baseSteps = [4, 8, 16, 32].includes(sa[7]) ? sa[7] : 16;
+          const loopFactor = [0.5, 1, 2].includes(sa[8]) ? sa[8] : 1;
+          const totalSteps = Math.max(2, Math.round(baseSteps * loopFactor));
+          const patStr = typeof sa[9] === 'string' ? sa[9] : '';
+          const rhythmPattern = new Array(totalSteps).fill(0);
+          for (let i = 0; i < Math.min(totalSteps, patStr.length); i++) {
+            rhythmPattern[i] = Math.max(0, Math.min(2, parseInt(patStr[i], 10) || 0));
+          }
+          const stepNotes = new Array(totalSteps).fill(null);
+          if (Array.isArray(sa[10])) {
+            sa[10].forEach((pair) => {
+              if (
+                Array.isArray(pair) &&
+                pair[0] >= 0 &&
+                pair[0] < totalSteps &&
+                Number.isInteger(pair[1]) &&
+                pair[1] >= 0
+              ) {
+                stepNotes[pair[0]] = pair[1];
+              }
+            });
+          }
+          return {
+            synthIdx: sIdx,
+            enabled: Boolean(sa[0]),
+            timbre: sa[1],
+            volume: sa[2],
+            cutoff: sa[3],
+            echoSend: sa[4],
+            spawnMode: sa[5],
+            rhythmPresetKey: sa[6],
+            baseSteps,
+            loopFactor,
+            rhythmPattern,
+            stepNotes,
+            melodyMotion: sa[11],
+            meanRadiansPerTarget: sa[12],
+          };
+        });
+
+        const dBase = [4, 8, 16, 32].includes(dArr[4]) ? dArr[4] : 16;
+        const dLoop = [0.5, 1, 2].includes(dArr[5]) ? dArr[5] : 1;
+        const dTotal = Math.max(2, Math.round(dBase * dLoop));
+        const drumTracks = {};
+        const trackStrs = Array.isArray(dArr[6]) ? dArr[6] : [];
+        DRUM_SAMPLES.forEach((samp, kIdx) => {
+          const tStr = typeof trackStrs[kIdx] === 'string' ? trackStrs[kIdx] : '';
+          const arr = new Array(dTotal).fill(0);
+          for (let i = 0; i < Math.min(dTotal, tStr.length); i++) {
+            arr[i] = Math.max(0, Math.min(2, parseInt(tStr[i], 10) || 0));
+          }
+          drumTracks[samp] = arr;
+        });
+
+        return {
+          sceneIdx: scIdx,
+          synths,
+          drumEnabled: Boolean(dArr[0]),
+          drumKit: dArr[1],
+          drumVolume: dArr[2],
+          drumStyle: dArr[3],
+          drumBaseSteps: dBase,
+          drumLoopFactor: dLoop,
+          drumTracks,
+        };
+      });
+
+      return {
+        app: 'balinha-board',
+        version: 1,
+        global: {
+          sweepSpeedRadPerSec: gArr[0],
+          rootSemitone: gArr[1],
+          scaleKey: gArr[2],
+          baseOctave: gArr[3],
+          octaves: gArr[4],
+          themeMode: gArr[5] === 1 ? 'sharks' : gArr[5] === 2 ? 'flowers' : 'candies',
+        },
+        activeSceneIdx: gArr[6] ?? 0,
+        scenes,
+      };
+    }
+
+    _sanitizeAndBuildScenesFromPayload(payload) {
+      if (!payload || typeof payload !== 'object' || !Array.isArray(payload.scenes) || payload.scenes.length === 0) {
+        throw new Error('Formato de Live Set inválido.');
+      }
+
+      const validTimbres = new Set();
+      TIMBRE_GROUPS.forEach((grp) => grp.items.forEach((it) => validTimbres.add(it.id)));
+      const validModes = new Set(['rhythm', 'random', 'hybrid']);
+      const validMotions = new Set(['random_scale', 'arp_up', 'arp_down', 'wave']);
+      const validKits = new Set(['909', '808', '16bit']);
+
+      const fallbackScenes = this._createDefaultScenes();
+      for (let i = 0; i < fallbackScenes.length; i++) {
+        this.applyDrumPresetToScene(fallbackScenes[i], fallbackScenes[i].drumStyle);
+      }
+
+      const builtScenes = [];
+      for (let scIdx = 0; scIdx < NUM_LIVE_SCENES; scIdx++) {
+        const rawSc = payload.scenes[scIdx];
+        if (!rawSc || typeof rawSc !== 'object') {
+          builtScenes.push(fallbackScenes[scIdx]);
+          continue;
+        }
+
+        const builtSynths = [];
+        for (let sIdx = 0; sIdx < 3; sIdx++) {
+          const fbSyn = fallbackScenes[scIdx].synths[sIdx];
+          const rs = Array.isArray(rawSc.synths) ? rawSc.synths[sIdx] : null;
+          if (!rs || typeof rs !== 'object') {
+            builtSynths.push(fbSyn);
+            continue;
+          }
+
+          const baseSteps = [4, 8, 16, 32].includes(Number(rs.baseSteps))
+            ? Number(rs.baseSteps)
+            : fbSyn.baseSteps;
+          const loopFactor = [0.5, 1, 2].includes(Number(rs.loopFactor))
+            ? Number(rs.loopFactor)
+            : fbSyn.loopFactor;
+          const rhythmSteps = Math.max(2, Math.round(baseSteps * loopFactor));
+
+          const rhythmPattern = new Array(rhythmSteps).fill(0);
+          if (Array.isArray(rs.rhythmPattern)) {
+            for (let i = 0; i < rhythmSteps; i++) {
+              const v = Number(rs.rhythmPattern[i]) || 0;
+              rhythmPattern[i] = Math.max(0, Math.min(2, Math.round(v)));
+            }
+          }
+
+          const stepNotes = new Array(rhythmSteps).fill(null);
+          if (Array.isArray(rs.stepNotes)) {
+            for (let i = 0; i < rhythmSteps; i++) {
+              const nv = rs.stepNotes[i];
+              if (nv !== null && nv !== undefined && Number.isInteger(Number(nv)) && Number(nv) >= 0) {
+                stepNotes[i] = Number(nv);
+              }
+            }
+          }
+
+          const clampNum = (val, minV, maxV, defV) => {
+            const n = Number(val);
+            return Number.isFinite(n) ? Math.max(minV, Math.min(maxV, n)) : defV;
+          };
+
+          builtSynths.push({
+            synthIdx: sIdx,
+            enabled: Boolean(rs.enabled),
+            timbre: validTimbres.has(rs.timbre) ? rs.timbre : fbSyn.timbre,
+            volume: clampNum(rs.volume, 0, 1.2, fbSyn.volume),
+            cutoff: clampNum(rs.cutoff, 0.3, 2.2, fbSyn.cutoff),
+            echoSend: clampNum(rs.echoSend, 0, 0.85, fbSyn.echoSend),
+            spawnMode: validModes.has(rs.spawnMode) ? rs.spawnMode : fbSyn.spawnMode,
+            rhythmPresetKey: RHYTHM_PRESETS[rs.rhythmPresetKey]
+              ? rs.rhythmPresetKey
+              : fbSyn.rhythmPresetKey,
+            baseSteps,
+            loopFactor,
+            rhythmSteps,
+            rhythmPattern,
+            stepNotes,
+            melodyMotion: validMotions.has(rs.melodyMotion) ? rs.melodyMotion : fbSyn.melodyMotion,
+            arpCursor: 0,
+            arpDirection: 1,
+            meanRadiansPerTarget: clampNum(
+              rs.meanRadiansPerTarget,
+              0.08,
+              12.56,
+              fbSyn.meanRadiansPerTarget
+            ),
+            unitExpRemaining: this.sampleUnitExponential(),
+          });
+        }
+
+        const fbSc = fallbackScenes[scIdx];
+        const drumBaseSteps = [4, 8, 16, 32].includes(Number(rawSc.drumBaseSteps))
+          ? Number(rawSc.drumBaseSteps)
+          : fbSc.drumBaseSteps;
+        const drumLoopFactor = [0.5, 1, 2].includes(Number(rawSc.drumLoopFactor))
+          ? Number(rawSc.drumLoopFactor)
+          : fbSc.drumLoopFactor;
+        const drumSteps = Math.max(2, Math.round(drumBaseSteps * drumLoopFactor));
+
+        const drumTracks = {};
+        DRUM_SAMPLES.forEach((samp) => {
+          const arr = new Array(drumSteps).fill(0);
+          const srcArr = rawSc.drumTracks && rawSc.drumTracks[samp];
+          if (Array.isArray(srcArr)) {
+            for (let i = 0; i < drumSteps; i++) {
+              const v = Number(srcArr[i]) || 0;
+              arr[i] = Math.max(0, Math.min(2, Math.round(v)));
+            }
+          }
+          drumTracks[samp] = arr;
+        });
+
+        const dVol = Number(rawSc.drumVolume);
+        const rawStyle = rawSc.drumStyle;
+        const validStyle =
+          rawStyle === 'follow' ||
+          rawStyle === 'custom' ||
+          Boolean(DRUM_PRESET_PATTERNS[rawStyle]);
+
+        builtScenes.push({
+          sceneIdx: scIdx,
+          synths: builtSynths,
+          drumEnabled:
+            rawSc.drumEnabled !== undefined ? Boolean(rawSc.drumEnabled) : fbSc.drumEnabled,
+          drumKit: validKits.has(rawSc.drumKit) ? rawSc.drumKit : fbSc.drumKit,
+          drumVolume: Number.isFinite(dVol) ? Math.max(0, Math.min(1.2, dVol)) : fbSc.drumVolume,
+          drumStyle: validStyle ? rawStyle : 'custom',
+          drumBaseSteps,
+          drumLoopFactor,
+          drumSteps,
+          drumTracks,
+        });
+      }
+
+      return builtScenes;
+    }
+
+    applyLiveSetPayload(payload, { persistLocal = true, syncUI = true } = {}) {
+      const builtScenes = this._sanitizeAndBuildScenesFromPayload(payload);
+      const g = payload.global || {};
+
+      const spd = Number(g.sweepSpeedRadPerSec);
+      if (Number.isFinite(spd)) {
+        this.config.sweepSpeedRadPerSec = Math.max(0.4, Math.min(6.28, spd));
+      }
+      const root = parseInt(g.rootSemitone, 10);
+      if (Number.isInteger(root) && root >= 0 && root <= 11) {
+        this.config.rootSemitone = root;
+      }
+      if (g.scaleKey && MUSICAL_SCALES[g.scaleKey]) {
+        this.config.scaleKey = g.scaleKey;
+      }
+      const bOct = parseInt(g.baseOctave, 10);
+      if (Number.isInteger(bOct) && bOct >= 1 && bOct <= 5) {
+        this.config.baseOctave = bOct;
+      }
+      const octs = parseInt(g.octaves, 10);
+      if (Number.isInteger(octs) && octs >= 1 && octs <= 5) {
+        this.config.octaves = octs;
+      }
+      this.clampScaleOctaveBounds();
+
+      if (
+        g.themeMode === 'candies' ||
+        g.themeMode === 'sharks' ||
+        g.themeMode === 'flowers'
+      ) {
+        this.config.themeMode = g.themeMode;
+      }
+
+      const activeIdx = parseInt(payload.activeSceneIdx, 10);
+      const targetIdx =
+        Number.isInteger(activeIdx) && activeIdx >= 0 && activeIdx < NUM_LIVE_SCENES
+          ? activeIdx
+          : 0;
+
+      this.scenes = builtScenes;
+      this.playingSceneIdx = targetIdx;
+      this.editingSceneIdx = targetIdx;
+      this.queuedSceneIdx = null;
+      this.queuedSwitchSwept = null;
+      this.queuedNextTargets = null;
+      this.queuedNextDrumStepScheduled = -1;
+
+      this._syncAudioDrumFromPlayScene();
+
+      if (syncUI) {
+        const speedSlider = document.getElementById('input-speed');
+        if (speedSlider) speedSlider.value = String(this.config.sweepSpeedRadPerSec);
+        const selectRoot = document.getElementById('select-root');
+        if (selectRoot) selectRoot.value = String(this.config.rootSemitone);
+        const selectScale = document.getElementById('select-scale');
+        if (selectScale) selectScale.value = this.config.scaleKey;
+
+        this.syncScaleOctaveSelectorsUI();
+        this.rebuildScaleOrbits(false);
+        this.warmActiveSynths();
+        this.restartAllCompassos();
+        this.syncThemeUI();
+        this.syncScenePadsUI();
+        this.syncActiveSynthUI();
+        this.syncDrumSequencerUI();
+        this.syncSpeedLabel();
+      }
+
+      if (persistLocal) {
+        this.saveToLocalStorageNow();
+      }
+    }
+
+    saveToLocalStorageNow() {
+      if (this._autosaveTimer) {
+        clearTimeout(this._autosaveTimer);
+        this._autosaveTimer = null;
+      }
+      try {
+        const json = JSON.stringify(this.serializeLiveSetPayload());
+        window.localStorage.setItem(LIVE_SET_STORAGE_KEY, json);
+      } catch (_) {
+        // Ignora silenciosamente caso o navegador esteja em modo restrito sem storage
+      }
+    }
+
+    scheduleAutosave() {
+      if (this._autosaveTimer) {
+        clearTimeout(this._autosaveTimer);
+      }
+      this._autosaveTimer = setTimeout(() => {
+        this._autosaveTimer = null;
+        this.saveToLocalStorageNow();
+      }, 400);
+    }
+
+    _loadInitialSavedOrSharedState() {
+      // 1ª Prioridade: Link compartilhável na URL (#set=...)
+      const hash = window.location.hash || '';
+      if (hash.startsWith('#set=')) {
+        const token = hash.slice(5).trim();
+        if (token) {
+          try {
+            const decoded = this.decodeCompactLiveSetToken(token);
+            this.applyLiveSetPayload(decoded, { persistLocal: true, syncUI: false });
+            this._initialBootSource = 'url';
+            return;
+          } catch (_) {
+            // Se o hash estiver truncado, tenta o localStorage abaixo
+          }
+        }
+      }
+
+      // 2ª Prioridade: Última sessão salva automaticamente no navegador (localStorage)
+      try {
+        const raw = window.localStorage.getItem(LIVE_SET_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          this.applyLiveSetPayload(parsed, { persistLocal: false, syncUI: false });
+          this._initialBootSource = 'autosave';
+        }
+      } catch (_) {
+        // Mantém presets de fábrica
+      }
+    }
+
+    downloadLiveSetFile() {
+      const payload = this.serializeLiveSetPayload();
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+
+      const bpm = Math.round((this.config.sweepSpeedRadPerSec / TWO_PI) * 60 * 4);
+      const noteKey = (NOTE_NAMES_PT[this.config.rootSemitone]?.key || 'C').replace('#', 's');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      const fileName = `balinha-set-${bpm}bpm-${noteKey}-${stamp}.json`;
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+      this.saveToLocalStorageNow();
+      this.showLiveIoFeedback(`💾 SALVO: ${fileName}`, 'ok', 3500);
+      this.audio.playUiClick(true);
+    }
+
+    importLiveSetFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const text = String(reader.result || '').trim();
+          const parsed = JSON.parse(text);
+          this.applyLiveSetPayload(parsed, { persistLocal: true, syncUI: true });
+          if (window.location.hash.startsWith('#set=')) {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+          this.showLiveIoFeedback(`📂 SET CARREGADO: ${file.name}`, 'ok', 3500);
+          this.audio.playUiClick(true);
+        } catch (_) {
+          this.showLiveIoFeedback('⚠ ARQUIVO .JSON INVÁLIDO OU CORROMPIDO', 'warn', 3800);
+          this.audio.playUiClick(false);
+        }
+      };
+      reader.onerror = () => {
+        this.showLiveIoFeedback('⚠ ERRO AO LER O ARQUIVO', 'warn', 3500);
+        this.audio.playUiClick(false);
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    copyShareableLiveSetLink() {
+      try {
+        const token = this.encodeCompactLiveSetToken();
+        const baseUrl = window.location.href.split('#')[0];
+        const shareUrl = `${baseUrl}#set=${token}`;
+        history.replaceState(null, '', `#set=${token}`);
+        this.saveToLocalStorageNow();
+
+        const onCopied = () => {
+          this.showLiveIoFeedback('🔗 LINK DO SET COPIADO P/ ÁREA DE TRANSFERÊNCIA!', 'ok', 3500);
+          this.audio.playUiClick(true);
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareUrl).then(onCopied).catch(() => {
+            this._fallbackCopyText(shareUrl);
+            onCopied();
+          });
+        } else {
+          this._fallbackCopyText(shareUrl);
+          onCopied();
+        }
+      } catch (_) {
+        this.showLiveIoFeedback('⚠ NÃO FOI POSSÍVEL GERAR O LINK', 'warn', 3200);
+      }
+    }
+
+    _fallbackCopyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (_) {
+        // Ignora
+      }
+      document.body.removeChild(ta);
+    }
+
+    restoreFactoryLiveSet() {
+      const defaultScenes = this._createDefaultScenes();
+      for (let i = 0; i < defaultScenes.length; i++) {
+        this.applyDrumPresetToScene(defaultScenes[i], defaultScenes[i].drumStyle);
+      }
+      const factoryPayload = {
+        app: 'balinha-board',
+        version: 1,
+        global: {
+          sweepSpeedRadPerSec: Math.PI,
+          rootSemitone: 0,
+          scaleKey: 'minor_pentatonic',
+          baseOctave: 3,
+          octaves: 2,
+          themeMode: this.config.themeMode,
+        },
+        activeSceneIdx: 0,
+        scenes: defaultScenes,
+      };
+      this.applyLiveSetPayload(factoryPayload, { persistLocal: true, syncUI: true });
+      if (window.location.hash.startsWith('#set=')) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      this.showLiveIoFeedback('↺ PRESETS DE FÁBRICA RESTAURADOS!', 'ok', 3200);
+      this.audio.playUiClick(true);
+    }
+
+    // ========================================================================
+    // 0. POTE DE VIDRO DE BALINHAS 16-BIT + 1. JARDIM + 2. AQUÁRIO
+    // ========================================================================
+    _getJarSpanAtY(y) {
+      // Boca aberta no topo (y=2..6), pescoço (y=7..9), corpo arredondado largo (y=10..48), fundo curvo (y=49..50)
+      if (y < 2 || y > 50) return null;
+      if (y <= 5) return [56, 200]; // Aro de vidro largo da boca do pote
+      if (y <= 8) return [60, 196]; // Pescoço do pote
+      if (y === 9) return [54, 202];
+      if (y === 10) return [50, 206];
+      if (y === 11) return [48, 208];
+      if (y <= 45) return [46, 210]; // Corpo largo de vidro
+      if (y === 46) return [48, 208];
+      if (y === 47) return [50, 206];
+      if (y === 48) return [54, 202];
+      if (y === 49) return [60, 196];
+      return [68, 188]; // Base espessa apoiada na prateleira
+    }
+
+    initCandyJarBackdrop() {
+      // 1) Fundo opaco da doceria retrô + parede traseira do pote de vidro
+      this.candyJarBgCanvas = document.createElement('canvas');
+      this.candyJarBgCanvas.width = GARDEN_W;
+      this.candyJarBgCanvas.height = GARDEN_H;
+      const bCtx = this.candyJarBgCanvas.getContext('2d');
+      bCtx.imageSmoothingEnabled = false;
+
+      // Papel de parede listradinho retrô de confeitaria (256x50)
+      for (let y = 0; y < 50; y++) {
+        for (let x = 0; x < GARDEN_W; x++) {
+          const stripe = Math.floor(x / 10) % 2 === 0;
+          const b = BAYER_4X4[y & 3][x & 3];
+          if (y < 14) {
+            bCtx.fillStyle = stripe ? '#24071d' : '#1b0516';
+          } else {
+            bCtx.fillStyle = stripe
+              ? b > 9
+                ? '#300a27'
+                : '#26081f'
+              : '#1d0517';
+          }
+          bCtx.fillRect(x, y, 1, 1);
+        }
+      }
+
+      // Estrelinhas doces decorativas nas laterais fora do pote
+      const sideTwinkles = [
+        [16, 12, '#ffe066'],
+        [30, 28, '#ffb8e0'],
+        [20, 40, '#8cf0ff'],
+        [238, 14, '#ffe066'],
+        [225, 30, '#99ffdd'],
+        [240, 41, '#ffb8e0'],
+      ];
+      sideTwinkles.forEach(([sx, sy, col]) => {
+        bCtx.fillStyle = col;
+        bCtx.fillRect(sx - 1, sy, 3, 1);
+        bCtx.fillRect(sx, sy - 1, 1, 3);
+        bCtx.fillStyle = '#ffffff';
+        bCtx.fillRect(sx, sy, 1, 1);
+      });
+
+      // Prateleira de madeira cor-de-rosa/ameixa na base (y = 50..55)
+      for (let x = 0; x < GARDEN_W; x++) {
+        bCtx.fillStyle = x % 4 === 0 ? '#ff99d6' : '#d95ca8';
+        bCtx.fillRect(x, 50, 1, 1);
+        bCtx.fillStyle = '#7a1f58';
+        bCtx.fillRect(x, 51, 1, 2);
+        bCtx.fillStyle = (x + 2) % 16 === 0 ? '#2b071e' : '#470e33';
+        bCtx.fillRect(x, 53, 1, 3);
+      }
+
+      // Sombra do pote na prateleira
+      bCtx.fillStyle = '#2e0820';
+      bCtx.fillRect(58, 51, 140, 1);
+
+      // Interior traseiro translúcido do pote de vidro + bordas laterais
+      for (let y = 2; y <= 50; y++) {
+        const span = this._getJarSpanAtY(y);
+        if (!span) continue;
+        const [xL, xR] = span;
+
+        for (let x = xL; x <= xR; x++) {
+          const edgeDist = Math.min(x - xL, xR - x);
+          if (edgeDist === 0) {
+            bCtx.fillStyle = '#73bfe6';
+          } else if (edgeDist === 1) {
+            bCtx.fillStyle = y <= 5 || y >= 48 ? '#d6f7ff' : '#3d7fa8';
+          } else if (y >= 48) {
+            // Fundo espesso de vidro do pote
+            bCtx.fillStyle = y === 48 ? '#4a8cb5' : '#8ce6ff';
+          } else if (y <= 4) {
+            // Parede traseira do aro aberto da boca do pote
+            bCtx.fillStyle = y === 2 ? '#c9f5ff' : '#263b54';
+          } else {
+            // Vidro escuro levemente azulado/rosado p/ alto contraste das balinhas!
+            const b = BAYER_4X4[y & 3][x & 3];
+            bCtx.fillStyle = b > 10 ? '#241633' : '#1a0d26';
+          }
+          bCtx.fillRect(x, y, 1, 1);
+        }
+      }
+
+      // 2) Camada frontal transparente do Vidro (desenhada POR CIMA das balinhas!)
+      this.candyJarFgCanvas = document.createElement('canvas');
+      this.candyJarFgCanvas.width = GARDEN_W;
+      this.candyJarFgCanvas.height = GARDEN_H;
+      const fCtx = this.candyJarFgCanvas.getContext('2d');
+      fCtx.imageSmoothingEnabled = false;
+
+      // Aro frontal reluzente da boca aberta do pote (as balinhas passam por dentro!)
+      fCtx.fillStyle = '#8ce6ff';
+      fCtx.fillRect(56, 5, 145, 1);
+      fCtx.fillStyle = '#ffffff';
+      fCtx.fillRect(62, 5, 38, 1);
+      fCtx.fillRect(166, 5, 24, 1);
+
+      // Brilho especular vertical curvo na parede esquerda e direita do pote
+      for (let y = 12; y <= 44; y++) {
+        fCtx.fillStyle = y < 38 ? 'rgba(255, 255, 255, 0.78)' : 'rgba(140, 230, 255, 0.55)';
+        fCtx.fillRect(51, y, 2, 1);
+        if (y % 2 === 0 && y < 34) {
+          fCtx.fillStyle = 'rgba(180, 245, 255, 0.35)';
+          fCtx.fillRect(54, y, 1, 1);
+        }
+        fCtx.fillStyle = 'rgba(140, 230, 255, 0.45)';
+        fCtx.fillRect(205, y, 1, 1);
+      }
+
+      // Reflexos diagonais sutis na frente do vidro (passam por cima dos pacotinhos!)
+      fCtx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      for (let i = 0; i < 22; i++) {
+        fCtx.fillRect(88 + i, 15 + i, 2, 1);
+        if (i < 14) {
+          fCtx.fillRect(148 + i, 20 + i, 1, 1);
+        }
+      }
+
+      // Base de vidro espessa na frente das balinhas mais baixas
+      fCtx.fillStyle = 'rgba(180, 245, 255, 0.55)';
+      fCtx.fillRect(62, 49, 132, 1);
+      fCtx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      fCtx.fillRect(72, 49, 44, 1);
+    }
+
+    spawnCandySparkles(x, y, palette, count = 3) {
+      const colors = ['#ffffff', '#fff280', palette.P3, palette.C2 || '#ffb8e6'];
+      for (let i = 0; i < count; i++) {
+        if (this.jarSparkles.length >= MAX_HABITAT_PARTICLES) {
+          this.jarSparkles.shift();
+        }
+        const ang = -Math.PI * (0.15 + Math.random() * 0.7);
+        const spd = 8 + Math.random() * 14;
+        this.jarSparkles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 4,
+          life: 0,
+          maxLife: 0.38 + Math.random() * 0.3,
+          color: colors[Math.floor(Math.random() * colors.length)],
+        });
+      }
+    }
+
+    dropCandyInJar(palette, template, accented = false) {
+      const living = this.jarCandies.filter((c) => c.state === 'living');
+
+      while (living.length >= this.config.maxHabitatItems && living.length > 0) {
+        const oldest = living.shift();
+        oldest.state = 'fading';
+        oldest.fadeAge = 0;
+        this.spawnCandySparkles(oldest.x, oldest.y, oldest.palette, 3);
+      }
+
+      // Escolhe X dentro da boca do pote (66..190) espalhando de forma equilibrada
+      let bestX = 68 + Math.random() * 120;
+      if (living.length > 0) {
+        let bestScore = -Infinity;
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const candX = 64 + Math.random() * 128;
+          let minDx = Infinity;
+          let stackCount = 0;
+          for (let i = 0; i < living.length; i++) {
+            const dx = Math.abs(candX - living[i].x);
+            if (dx < minDx) minDx = dx;
+            if (dx < 14) stackCount++;
+          }
+          const score = minDx - stackCount * 12;
+          if (score > bestScore) {
+            bestScore = score;
+            bestX = candX;
+          }
+        }
+      }
+
+      // Calcula altura de repouso empilhando suavemente sobre outras balinhas próximas no fundo do pote
+      let targetY = 42 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < living.length; i++) {
+        const other = living[i];
+        const dx = Math.abs(bestX - other.x);
+        if (dx < 12) {
+          const stackedY = other.targetY - (dx < 7 ? 7 : 5);
+          if (stackedY < targetY) {
+            targetY = stackedY;
+          }
+        }
+      }
+      targetY = Math.max(20, Math.min(43, targetY));
+
+      this.jarCandies.push({
+        x: Math.round(bestX),
+        y: -4,
+        vy: accented ? 36 : 24,
+        targetY,
+        bounces: 0,
+        settled: false,
+        flipX: Math.random() < 0.5,
+        palette,
+        template,
+        age: 0,
+        state: 'living',
+        fadeAge: 0,
+        fadeDuration: 0.55,
+      });
+    }
     initGardenBackdrop() {
       this.gardenBgCanvas = document.createElement('canvas');
       this.gardenBgCanvas.width = GARDEN_W;
@@ -979,10 +1900,60 @@
         oldest.fadeAge = 0;
         this.spawnAquariumBubbles(oldest.x, oldest.y, 3);
       }
+
+      const livingCandies = this.jarCandies.filter((c) => c.state === 'living');
+      while (livingCandies.length > maxLim) {
+        const oldest = livingCandies.shift();
+        oldest.state = 'fading';
+        oldest.fadeAge = 0;
+        this.spawnCandySparkles(oldest.x, oldest.y, oldest.palette, 3);
+      }
     }
 
     updateHabitat(dt) {
       // Compactação in-place (zero alocação de arrays p/ Garbage Collector!)
+      let wCandies = 0;
+      for (let i = 0; i < this.jarCandies.length; i++) {
+        const c = this.jarCandies[i];
+        c.age += dt;
+        if (c.state === 'fading') {
+          c.fadeAge += dt;
+          if (c.fadeAge >= c.fadeDuration) continue;
+        }
+
+        if (!c.settled) {
+          c.vy += 175 * dt;
+          c.y += c.vy * dt;
+          if (c.y >= c.targetY) {
+            c.y = c.targetY;
+            if (c.bounces === 0) {
+              this.spawnCandySparkles(c.x, c.y - 2, c.palette, 3);
+            }
+            if (Math.abs(c.vy) > 18 && c.bounces < 2) {
+              c.vy = -c.vy * 0.34;
+              c.bounces++;
+            } else {
+              c.vy = 0;
+              c.settled = true;
+            }
+          }
+        }
+        this.jarCandies[wCandies++] = c;
+      }
+      this.jarCandies.length = wCandies;
+
+      let wCSparks = 0;
+      for (let i = 0; i < this.jarSparkles.length; i++) {
+        const sp = this.jarSparkles[i];
+        sp.life += dt;
+        if (sp.life < sp.maxLife) {
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vy += 32 * dt;
+          this.jarSparkles[wCSparks++] = sp;
+        }
+      }
+      this.jarSparkles.length = wCSparks;
       let wPlants = 0;
       for (let i = 0; i < this.gardenPlants.length; i++) {
         const p = this.gardenPlants[i];
@@ -1052,6 +2023,25 @@
 
     renderHabitat() {
       const gCtx = this.gardenCtx;
+
+      if (this.config.themeMode === 'candies') {
+        gCtx.drawImage(this.candyJarBgCanvas, 0, 0);
+
+        for (let i = 0; i < this.jarCandies.length; i++) {
+          drawJarCandy(gCtx, this.jarCandies[i]);
+        }
+
+        for (let i = 0; i < this.jarSparkles.length; i++) {
+          const sp = this.jarSparkles[i];
+          if (sp.life / sp.maxLife > 0.7 && (Math.floor(sp.life * 28) & 1) === 1) continue;
+          gCtx.fillStyle = sp.color;
+          gCtx.fillRect(Math.round(sp.x), Math.round(sp.y), 1, 1);
+        }
+
+        // Vidro translúcido e reflexos na frente das balinhas!
+        gCtx.drawImage(this.candyJarFgCanvas, 0, 0);
+        return;
+      }
 
       if (this.config.themeMode === 'sharks') {
         gCtx.drawImage(this.aquariumBgCanvas, 0, 0);
@@ -2152,9 +3142,19 @@
       const synth = target.synthOverride || this.getPlayScene().synths[target.synthIdx];
       if (!synth || (!target.synthOverride && !synth.enabled)) return;
 
-      const isShark = this.config.themeMode === 'sharks';
-      const palettes = isShark ? SHARK_PALETTES : FLOWER_PALETTES;
-      const templates = isShark ? SHARK_TEMPLATES : FLOWER_TEMPLATES;
+      const mode = this.config.themeMode;
+      const isShark = mode === 'sharks';
+      const isCandy = mode === 'candies';
+      const palettes = isCandy
+        ? CANDY_PALETTES
+        : isShark
+        ? SHARK_PALETTES
+        : FLOWER_PALETTES;
+      const templates = isCandy
+        ? CANDY_TEMPLATES
+        : isShark
+        ? SHARK_TEMPLATES
+        : FLOWER_TEMPLATES;
 
       const paletteIndex =
         Math.abs((target.degreeIdx ?? 0) + target.synthIdx * 2) % palettes.length;
@@ -2162,7 +3162,7 @@
       const templateIndex = Math.floor(Math.random() * templates.length);
       const template = templates[templateIndex];
       const isChord = Boolean(target.isChord);
-      const flipX = isShark ? Math.random() < 0.5 : false;
+      const flipX = isShark || isCandy ? Math.random() < 0.5 : false;
 
       const displayTag = isChord ? `${target.noteLabel}◆` : target.noteLabel;
 
@@ -2172,7 +3172,7 @@
       }
 
       this.flowers.push({
-        kind: isShark ? 'shark' : 'flower',
+        kind: isCandy ? 'candy' : isShark ? 'shark' : 'flower',
         flipX,
         x: Math.round(target.x),
         y: Math.round(target.y),
@@ -2188,7 +3188,9 @@
         burstSpawned: false,
       });
 
-      if (isShark) {
+      if (isCandy) {
+        this.dropCandyInJar(palette, template, isChord || target.isRoot);
+      } else if (isShark) {
         this.spawnSharkInAquarium(palette, template, isChord || target.isRoot);
       } else {
         this.plantFlowerInGarden(palette, template, isChord || target.isRoot);
@@ -2337,6 +3339,7 @@
       if (this.editingSceneIdx === this.playingSceneIdx) {
         this.rebuildRadarGrid();
       }
+      this.scheduleAutosave();
     }
 
     syncScenePadsUI() {
@@ -2803,13 +3806,15 @@
         const f = this.flowers[i];
         const progress = f.age / f.duration;
         const isShark = f.kind === 'shark';
+        const isCandy = f.kind === 'candy';
 
         if (f.age < 0.11) {
           const pingT = f.age / 0.11;
           const ringRadius = Math.round(3 + pingT * 8);
-          drawPixelCircle(ctx, f.x, f.y, ringRadius, isShark ? '#8cf0ff' : '#ffd6f0', 1);
+          const pingRingCol = isShark ? '#8cf0ff' : isCandy ? '#fff099' : '#ffd6f0';
+          drawPixelCircle(ctx, f.x, f.y, ringRadius, pingRingCol, 1);
 
-          ctx.fillStyle = isShark ? '#38ccff' : '#ff66c4';
+          ctx.fillStyle = isShark ? '#38ccff' : isCandy ? '#ff85d0' : '#ff66c4';
           ctx.fillRect(f.x - 2, f.y - 2, 5, 5);
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(f.x - 1, f.y - 1, 3, 3);
@@ -2819,11 +3824,16 @@
         if (f.age < 0.28) {
           const ringT = (f.age - 0.11) / 0.17;
           const r2 = Math.round(9 + ringT * 6);
-          drawPixelCircle(ctx, f.x, f.y, r2, isShark ? '#2a6b99' : '#992673', 2);
+          const r2Col = isShark ? '#2a6b99' : isCandy ? '#b83d8e' : '#992673';
+          drawPixelCircle(ctx, f.x, f.y, r2, r2Col, 2);
         }
 
         if (f.age < 0.23) {
-          const stageSprite = isShark ? FIN_SPRITE : BUD_SPRITE;
+          const stageSprite = isCandy
+            ? CANDY_POP_SPRITE
+            : isShark
+            ? FIN_SPRITE
+            : BUD_SPRITE;
           drawPixelSprite(ctx, stageSprite, f.palette, f.x, f.y, 1, 1, f.flipX);
         } else {
           let visibility = 1;
@@ -2966,17 +3976,21 @@
     // UI: SELETOR DE NOTAS DA ESCALA (NOTA ÚNICA / ACORDE / AUTO) & GRADES
     // ========================================================================
     syncThemeUI() {
-      const isShark = this.config.themeMode === 'sharks';
+      const mode = this.config.themeMode;
 
       document.querySelectorAll('.theme-switch-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.theme === this.config.themeMode);
+        btn.classList.toggle('active', btn.dataset.theme === mode);
       });
 
       const gardenTitle = document.getElementById('habitat-title');
       if (gardenTitle) {
-        gardenTitle.textContent = isShark
-          ? 'AQUÁRIO DOS TUBARÕEZINHOS'
-          : 'JARDIM DAS DESCOBERTAS';
+        if (mode === 'candies') {
+          gardenTitle.textContent = 'POTE DE BALINHAS';
+        } else if (mode === 'sharks') {
+          gardenTitle.textContent = 'AQUÁRIO DOS TUBARÕEZINHOS';
+        } else {
+          gardenTitle.textContent = 'JARDIM DAS DESCOBERTAS';
+        }
       }
     }
 
@@ -3213,6 +4227,7 @@
       }
 
       this.rebuildRadarGrid();
+      this.scheduleAutosave();
     }
 
     buildDrumStepGridUI() {
@@ -3301,6 +4316,7 @@
       }
 
       this.syncDrumSampleButtonsUI();
+      this.scheduleAutosave();
 
       if (newVal > 0) {
         this.audio.init();
@@ -3764,9 +4780,109 @@
           this.syncActiveSynthUI();
           this.syncDrumSequencerUI();
           this.syncScenePadsUI();
+          this.scheduleAutosave();
+          this.showLiveIoFeedback(
+            `PRESET #${this.playingSceneIdx + 1} COPIADO P/ #${this.editingSceneIdx + 1}`,
+            'ok',
+            2400
+          );
           this.audio.playUiClick(true);
         });
       }
+
+      // Botões de Salvar (.json), Carregar (.json + Drag & Drop), Link (#set=) e Fábrica no topo
+      const btnSaveSet = document.getElementById('btn-save-set');
+      const btnLoadSet = document.getElementById('btn-load-set');
+      const inputLoadSetFile = document.getElementById('input-load-set-file');
+      const btnShareSet = document.getElementById('btn-share-set');
+      const btnFactorySet = document.getElementById('btn-factory-set');
+      const projectIoHeader = document.getElementById('project-io-header');
+
+      if (btnSaveSet) {
+        btnSaveSet.addEventListener('click', () => {
+          this.downloadLiveSetFile();
+        });
+      }
+
+      if (btnLoadSet && inputLoadSetFile) {
+        btnLoadSet.addEventListener('click', () => {
+          inputLoadSetFile.value = '';
+          inputLoadSetFile.click();
+        });
+        inputLoadSetFile.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (file) {
+            this.audio.unlockOnGesture();
+            this.importLiveSetFile(file);
+            this.syncAudioButtonState();
+          }
+        });
+      }
+
+      if (btnShareSet) {
+        btnShareSet.addEventListener('click', () => {
+          this.copyShareableLiveSetLink();
+        });
+      }
+
+      if (btnFactorySet) {
+        btnFactorySet.addEventListener('click', () => {
+          this.restoreFactoryLiveSet();
+        });
+      }
+
+      // Suporte a Arrastar e Soltar (Drag & Drop) de arquivo .json em qualquer lugar da janela
+      let dragDepth = 0;
+      window.addEventListener('dragenter', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+          dragDepth++;
+          if (projectIoHeader) projectIoHeader.classList.add('is-dragover');
+          this.showLiveIoFeedback('📂 SOLTE O ARQUIVO .JSON PARA CARREGAR O LIVE SET!', 'ok', 0);
+        }
+      });
+      window.addEventListener('dragover', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        }
+      });
+      window.addEventListener('dragleave', () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          if (projectIoHeader) projectIoHeader.classList.remove('is-dragover');
+          this.showLiveIoFeedback(
+            'AUTO-SAVE NO NAVEGADOR ATIVO • ARRASTE UM .JSON P/ IMPORTAR',
+            'neutral',
+            0
+          );
+        }
+      });
+      window.addEventListener('drop', (e) => {
+        if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+        e.preventDefault();
+        dragDepth = 0;
+        if (projectIoHeader) projectIoHeader.classList.remove('is-dragover');
+        const file = e.dataTransfer.files[0];
+        this.audio.unlockOnGesture();
+        this.importLiveSetFile(file);
+        this.syncAudioButtonState();
+      });
+
+      window.addEventListener('hashchange', () => {
+        const hash = window.location.hash || '';
+        if (hash.startsWith('#set=')) {
+          const token = hash.slice(5).trim();
+          if (token) {
+            try {
+              const decoded = this.decodeCompactLiveSetToken(token);
+              this.applyLiveSetPayload(decoded, { persistLocal: true, syncUI: true });
+              this.showLiveIoFeedback('🔗 LIVE SET CARREGADO PELO LINK!', 'ok', 3500);
+            } catch (_) {
+              this.showLiveIoFeedback('⚠ LINK DE LIVE SET INVÁLIDO', 'warn', 3500);
+            }
+          }
+        }
+      });
 
       // 3 Abas de Synth
       document.querySelectorAll('.synth-tab-select').forEach((btn) => {
@@ -4156,10 +5272,14 @@
 
       // Sistema Global
       const speedSlider = document.getElementById('input-speed');
+      if (speedSlider) {
+        speedSlider.value = String(this.config.sweepSpeedRadPerSec);
+      }
 
       speedSlider.addEventListener('input', (e) => {
         this.config.sweepSpeedRadPerSec = parseFloat(e.target.value);
         this.syncSpeedLabel();
+        this.scheduleAutosave();
       });
 
       const btnAudio = document.getElementById('btn-audio');
@@ -4231,6 +5351,12 @@
             if (s.state === 'living') {
               s.state = 'fading';
               s.fadeAge = 0;
+            }
+          });
+          this.jarCandies.forEach((c) => {
+            if (c.state === 'living') {
+              c.state = 'fading';
+              c.fadeAge = 0;
             }
           });
         } else if (this.queuedSceneIdx === this.editingSceneIdx) {
@@ -4327,6 +5453,45 @@
       this.syncThemeUI();
       this.updateScaleSummaryUI();
       this.syncAudioButtonState();
+
+      if (this._initialBootSource === 'url') {
+        this.showLiveIoFeedback('🔗 LIVE SET DO LINK CARREGADO!', 'ok', 3800);
+      } else if (this._initialBootSource === 'autosave') {
+        this.showLiveIoFeedback('✓ ÚLTIMA SESSÃO RESTAURADA AUTOMATICAMENTE', 'ok', 2800);
+      }
+
+      // Auto-save unificado p/ qualquer alteração de controles (sliders, selects, botões de ritmo/loop/tema)
+      const consoleBody = document.querySelector('.console-body');
+      if (consoleBody) {
+        const triggerSaveIfEdit = (e) => {
+          const t = e.target;
+          if (!t || !t.closest) return;
+          if (
+            t.closest('#btn-audio') ||
+            t.closest('#btn-pause') ||
+            t.closest('#btn-restart') ||
+            t.closest('#btn-save-set') ||
+            t.closest('#btn-load-set') ||
+            t.closest('#btn-share-set') ||
+            t.closest('#btn-factory-set') ||
+            t.closest('.synth-tab-select') ||
+            t.closest('.drum-sample-btn')
+          ) {
+            return;
+          }
+          this.scheduleAutosave();
+        };
+        consoleBody.addEventListener('change', triggerSaveIfEdit);
+        consoleBody.addEventListener('input', triggerSaveIfEdit);
+        consoleBody.addEventListener('click', triggerSaveIfEdit);
+        consoleBody.addEventListener('contextmenu', triggerSaveIfEdit);
+      }
+
+      window.addEventListener('pagehide', () => {
+        if (this._autosaveTimer) {
+          this.saveToLocalStorageNow();
+        }
+      });
     }
 
     loop(timestamp) {

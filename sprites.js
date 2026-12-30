@@ -174,6 +174,87 @@
     },
   ];
 
+  // Paletas 16-bit para as Balinhas em Pacotinhos Fofos
+  NS.CANDY_PALETTES = [
+    {
+      name: 'Balinha de Morango',
+      O: '#470b2c',
+      P1: '#d92678',
+      P2: '#ff66b5',
+      P3: '#ffcce8',
+      C1: '#e09900',
+      C2: '#fff280',
+      L1: '#b81d62',
+      L2: '#ff99d6',
+    },
+    {
+      name: 'Pacotinho Menta Doce',
+      O: '#0d3b33',
+      P1: '#15a383',
+      P2: '#47f5c8',
+      P3: '#c9fff0',
+      C1: '#d93883',
+      C2: '#ff99cc',
+      L1: '#127a63',
+      L2: '#ff66b8',
+    },
+    {
+      name: 'Balinha Uva Fizz',
+      O: '#2a0d47',
+      P1: '#7529cc',
+      P2: '#b366ff',
+      P3: '#ebd1ff',
+      C1: '#e09b00',
+      C2: '#ffee75',
+      L1: '#591c9e',
+      L2: '#ff77cc',
+    },
+    {
+      name: 'Algodão-Doce Celeste',
+      O: '#112a4a',
+      P1: '#1c78db',
+      P2: '#4dd2ff',
+      P3: '#ccf3ff',
+      C1: '#ff4da6',
+      C2: '#ffb8e2',
+      L1: '#175ca8',
+      L2: '#ff77bb',
+    },
+    {
+      name: 'Caramelo de Pêssego',
+      O: '#4a1d0c',
+      P1: '#e05a2b',
+      P2: '#ff945c',
+      P3: '#ffdcc4',
+      C1: '#d99b00',
+      C2: '#fff59e',
+      L1: '#b8431d',
+      L2: '#ff5c99',
+    },
+    {
+      name: 'Chiclete Framboesa',
+      O: '#420a36',
+      P1: '#cc1f99',
+      P2: '#ff52d4',
+      P3: '#ffc7f2',
+      C1: '#19a8cc',
+      C2: '#8cf0ff',
+      L1: '#991473',
+      L2: '#ff85bf',
+    },
+    {
+      name: 'Tutti-Frutti Estelar',
+      O: '#361038',
+      P1: '#ff3d94',
+      P2: '#ffcc33',
+      P3: '#fff7b8',
+      C1: '#24b8e6',
+      C2: '#a8f5ff',
+      L1: '#cc2973',
+      L2: '#ff70b8',
+    },
+  ];
+
   // Estágio 1 das Flores: Brotinho nascendo (9x9)
   NS.BUD_SPRITE = [
     '....O....',
@@ -321,6 +402,79 @@
       '......OO121OOO..',
       '.......O11O.....',
       '........OO......',
+    ],
+  ];
+
+  // Estágio 1 das Balinhas no radar: Brilho de açúcar / mini balinha abrindo (9x9)
+  NS.CANDY_POP_SPRITE = [
+    '....W....',
+    '.O..C..O.',
+    'O3OOOOO3O',
+    '.O23W32O.',
+    'WC23C32CW',
+    '.O12221O.',
+    'O1OOOOO1O',
+    '.O..C..O.',
+    '....W....',
+  ];
+
+  // 4 Modelos de Balinhas em Pacotinhos Fofos 16-Bit (16x11)
+  NS.CANDY_TEMPLATES = [
+    // 0: Balinha Torcidinha Kawaii (abas torcidas nas pontas + rostinho fofo no centro)
+    [
+      '................',
+      '.OO...OOOO...OO.',
+      'O32O.O3333O.O23O',
+      'O23OO3WW332OO32O',
+      '.O12c222222c21O.',
+      '.O12c2E22E2c21O.',
+      'O21OO2BccB2OO12O',
+      'O12O.O1221O.O21O',
+      '.OO...OOOO...OO.',
+      '................',
+      '................',
+    ],
+    // 1: Pacotinho Almofadinha c/ Coração (embalagem picotada fofa c/ coração brilhante)
+    [
+      '..O.O.OOOO.O.O..',
+      '.O3O3O3333O3O3O.',
+      '..O233WWWW332O..',
+      '..O223CC.CC22O..',
+      '..O22CCCCCCC2O..',
+      '..O122CCCCC21O..',
+      '..O1222CCC221O..',
+      '..O11222C2211O..',
+      '.O1O1O1111O1O1O.',
+      '..O.O.OOOO.O.O..',
+      '................',
+    ],
+    // 2: Balinha Listradinha de Doceria (pacote clássico c/ fitas diagonais e brilho)
+    [
+      '................',
+      'OO....OOOO....OO',
+      'O3O..O33C3O..O3O',
+      'O23OO3WWCC2OO32O',
+      '.O12C22CC22C21O.',
+      '.O12C2CC22CC21O.',
+      'O21OO1CC2C1OO21O',
+      'O1O..O1121O..O1O',
+      'OO....OOOO....OO',
+      '................',
+      '................',
+    ],
+    // 3: Saquinho Doce c/ Lacinho (pacotinho amarrado no topo c/ laço e carinha feliz)
+    [
+      '....OO.OO.OO....',
+      '...O33O22O33O...',
+      '....OOcCCcOO....',
+      '...OOCCCCCCOO...',
+      '..O33WW222333O..',
+      '..O2322222223O..',
+      '..O22E2222E22O..',
+      '..O12B2cc2B21O..',
+      '..O1122222211O..',
+      '...OOOOOOOOOO...',
+      '................',
     ],
   ];
 
@@ -624,6 +778,30 @@
         ctx.fillRect(px, py, 1, 1);
       }
     }
+  };
+
+  /**
+   * Desenha uma Balinha em pacotinho fofo dentro do Pote de Vidro 16-Bit!
+   */
+  NS.drawJarCandy = function (ctx, candy) {
+    const {
+      x,
+      y,
+      flipX,
+      palette,
+      template,
+      state,
+      fadeAge,
+      fadeDuration,
+    } = candy;
+
+    let visibility = 1;
+    if (state === 'fading') {
+      visibility = Math.max(0, 1 - fadeAge / fadeDuration);
+      if (visibility <= 0) return;
+    }
+
+    NS.drawPixelSprite(ctx, template, palette, x, y, 1, visibility, flipX);
   };
 
   NS.drawPixelLine = function (ctx, x0, y0, x1, y1, color, step = 1) {

@@ -26,25 +26,73 @@
 </head>
 <body>
   <main class="console-shell">
-    <header class="console-header">
+    <header class="console-header" id="project-io-header">
       <h1>BALINHA BOARD</h1>
+      <div class="header-io-wrap">
+        <div class="live-set-io-bar" role="group" aria-label="Salvar, carregar e compartilhar projeto">
+          <button
+            type="button"
+            id="btn-save-set"
+            class="live-io-btn io-primary"
+            title="Baixa um arquivo .json com todos os 3 Presets, Synths, Bateria, BPM e Escala"
+          >
+            💾 SALVAR SET
+          </button>
+          <button
+            type="button"
+            id="btn-load-set"
+            class="live-io-btn io-load"
+            title="Carrega um arquivo .json salvo (ou arraste o arquivo para a janela)"
+          >
+            📂 CARREGAR
+          </button>
+          <button
+            type="button"
+            id="btn-share-set"
+            class="live-io-btn io-link"
+            title="Gera e copia um link compartilhável com todo o seu projeto na URL"
+          >
+            🔗 LINK
+          </button>
+          <button
+            type="button"
+            id="btn-factory-set"
+            class="live-io-btn io-reset"
+            title="Restaura os 3 Presets originais de fábrica"
+          >
+            ↺ FÁBRICA
+          </button>
+          <input
+            type="file"
+            id="input-load-set-file"
+            accept=".json,application/json"
+            hidden
+          />
+        </div>
+        <div id="live-io-feedback" class="live-io-feedback" aria-live="polite">
+          AUTO-SAVE NO NAVEGADOR ATIVO • ARRASTE UM .JSON P/ IMPORTAR
+        </div>
+      </div>
     </header>
 
     <div class="console-body">
-      <!-- Coluna Esquerda: Seletor Flores/Tubarões + Jardim/Aquário + Radar CRT -->
+      <!-- Coluna Esquerda: Seletor Balinhas/Flores/Tubarões + Pote/Jardim/Aquário + Radar CRT -->
       <section class="radar-viewport-panel" aria-label="Habitat e Visor do Radar">
-        <div class="theme-switcher" role="group" aria-label="Escolher entre Flores e Tubarões">
-          <button type="button" class="theme-switch-btn active" data-theme="flowers">
-            🌸 FLORES (JARDIM)
+        <div class="theme-switcher" role="group" aria-label="Escolher entre Balinhas, Flores e Tubarões">
+          <button type="button" class="theme-switch-btn active" data-theme="candies">
+            🍬 BALINHAS
+          </button>
+          <button type="button" class="theme-switch-btn" data-theme="flowers">
+            🌸 FLORES
           </button>
           <button type="button" class="theme-switch-btn" data-theme="sharks">
-            🦈 TUBARÕES (AQUÁRIO)
+            🦈 TUBARÕES
           </button>
         </div>
 
         <div class="garden-frame">
           <div class="garden-topbar">
-            <span class="garden-title" id="habitat-title">JARDIM DAS DESCOBERTAS</span>
+            <span class="garden-title" id="habitat-title">POTE DE BALINHAS</span>
           </div>
           <div class="garden-canvas-wrap">
             <canvas id="garden-canvas" width="256" height="56"></canvas>
@@ -150,10 +198,10 @@
         </section>
 
         <!-- 1.5 LIVE SET: 3 QUADRADINHOS DE PRESET (3 Synths + Drum Machine c/ troca no fim do compasso) -->
-        <section class="retro-card live-scenes-card" aria-label="Presets de Live Set">
+        <section class="retro-card live-scenes-card" id="live-scenes-card" aria-label="Presets de Live Set">
           <div class="live-scenes-header">
             <span class="live-scenes-title">LIVE SET // PRESETS</span>
-            <span id="live-scene-status" class="live-scene-status">NO AR: #1</span>
+            <span id="live-scene-status" class="live-scene-status">NO AR: PRESET 1</span>
             <button
               type="button"
               id="btn-copy-scene"
@@ -163,7 +211,7 @@
               COPIAR DO ATIVO
             </button>
           </div>
-          <div class="live-scenes-grid" role="tablist" aria-label="Quadradinhos de Preset 1, 2 e 3">
+          <div class="live-scenes-grid" role="tablist" aria-label="Quadradinhos de Preset 1 a 4">
             <button type="button" class="scene-square-btn is-playing is-editing" data-scene="0">
               <span class="scene-sq-num">1</span>
               <span class="scene-sq-state" data-scene-badge="0">● NO AR</span>
@@ -175,6 +223,10 @@
             <button type="button" class="scene-square-btn" data-scene="2">
               <span class="scene-sq-num">3</span>
               <span class="scene-sq-state" data-scene-badge="2">PRONTO</span>
+            </button>
+            <button type="button" class="scene-square-btn" data-scene="3">
+              <span class="scene-sq-num">4</span>
+              <span class="scene-sq-state" data-scene-badge="3">PRONTO</span>
             </button>
           </div>
         </section>
