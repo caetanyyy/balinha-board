@@ -531,6 +531,28 @@ body {
   color: var(--gold-pixel);
 }
 
+/* Modo "Copiar Preset": destaca os outros quadradinhos como origem clicável */
+.copy-scene-btn.is-armed {
+  background: var(--cyan-neon) !important;
+  color: #081c29 !important;
+  border-color: #ffffff !important;
+  font-weight: bold;
+  box-shadow: 0 0 10px rgba(56, 204, 255, 0.65);
+}
+
+.scene-square-btn.is-copy-source {
+  background: #102a3b !important;
+  border-color: var(--cyan-neon) !important;
+  color: var(--cyan-neon) !important;
+  box-shadow: 0 0 10px rgba(56, 204, 255, 0.45);
+}
+
+.scene-square-btn.is-copy-source:hover {
+  background: #18425c !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+}
+
 @keyframes pulseQueuedScene {
   0%, 100% {
     background: #59320c;
@@ -760,6 +782,30 @@ body {
   background: #6e1953;
   border-color: var(--mint-bloom) !important;
   color: var(--mint-bloom) !important;
+}
+
+.synth-extra-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 6px;
+  margin-bottom: 7px;
+  background: #160412;
+  border: 1px solid #4d1339;
+}
+
+.synth-extra-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.synth-extra-label {
+  font-size: 0.94rem;
+  color: #cf76aa;
+  letter-spacing: 0.3px;
 }
 
 .synth-macros-trio {
@@ -1225,6 +1271,43 @@ body {
 .drum-sample-btn.lit {
   box-shadow: inset 0 0 8px rgba(255, 224, 102, 0.8), 0 0 8px rgba(255, 77, 166, 0.65);
   color: var(--gold-pixel);
+}
+
+.drum-sample-btn.is-piece-muted {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+/* Mixer Individual de Volume das 6 Peças da Bateria */
+.drum-piece-mixer {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px 8px;
+  padding: 5px 6px;
+  background: #140310;
+  border: 1px solid #4a1237;
+}
+
+.drum-piece-vol-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drum-piece-vol-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88rem;
+  color: #d982b6;
+}
+
+.drum-piece-vol-head span:last-child {
+  color: var(--pink-cream);
+}
+
+.drum-piece-vol-slider {
+  height: 12px;
 }
 
 .drum-step-grid .drum-pad.is-active {

@@ -22,7 +22,7 @@
     href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261230c" />
+  <link rel="stylesheet" href="style.css?v=20261230e" />
 </head>
 <body>
   <main class="console-shell">
@@ -197,7 +197,7 @@
           </div>
         </section>
 
-        <!-- 1.5 LIVE SET: 3 QUADRADINHOS DE PRESET (3 Synths + Drum Machine c/ troca no fim do compasso) -->
+        <!-- 1.5 LIVE SET: 4 QUADRADINHOS DE PRESET (3 Synths + Drum Machine c/ troca no fim do compasso) -->
         <section class="retro-card live-scenes-card" id="live-scenes-card" aria-label="Presets de Live Set">
           <div class="live-scenes-header">
             <span class="live-scenes-title">LIVE SET // PRESETS</span>
@@ -206,9 +206,9 @@
               type="button"
               id="btn-copy-scene"
               class="note-reset-btn copy-scene-btn"
-              title="Copia os 3 Synths e a Bateria do Preset que está tocando agora para o quadradinho selecionado"
+              title="Clique aqui e depois em outro quadradinho para puxar/copiar o conteúdo dele para o preset atual"
             >
-              COPIAR DO ATIVO
+              COPIAR PRESET
             </button>
           </div>
           <div class="live-scenes-grid" role="tablist" aria-label="Quadradinhos de Preset 1 a 4">
@@ -281,6 +281,41 @@
               </button>
             </div>
 
+            <div class="synth-extra-bar">
+              <div class="synth-extra-group">
+                <span class="synth-extra-label">OITAVA:</span>
+                <div class="size-pills" role="group" aria-label="Deslocamento de oitavas deste Synth em relação ao início global">
+                  <button type="button" class="size-pill synth-oct-btn" data-oct-shift="-2" title="2 oitavas abaixo da oitava inicial global">-2</button>
+                  <button type="button" class="size-pill synth-oct-btn" data-oct-shift="-1" title="1 oitava abaixo da oitava inicial global">-1</button>
+                  <button type="button" class="size-pill synth-oct-btn active" data-oct-shift="0" title="Segue exatamente a oitava inicial global">0</button>
+                  <button type="button" class="size-pill synth-oct-btn" data-oct-shift="1" title="1 oitava acima da oitava inicial global">+1</button>
+                  <button type="button" class="size-pill synth-oct-btn" data-oct-shift="2" title="2 oitavas acima da oitava inicial global">+2</button>
+                </div>
+              </div>
+
+              <div class="synth-extra-group">
+                <span class="synth-extra-label">FILTRO:</span>
+                <div class="size-pills" role="group" aria-label="Tipo de filtro deste Synth">
+                  <button
+                    type="button"
+                    class="size-pill loop-pill synth-filter-type-btn active"
+                    data-filter-type="lowpass"
+                    title="Low-Pass (Passa-Baixas): controla o brilho / abafa agudos"
+                  >
+                    LP (LOW)
+                  </button>
+                  <button
+                    type="button"
+                    class="size-pill loop-pill synth-filter-type-btn"
+                    data-filter-type="highpass"
+                    title="High-Pass (Passa-Altas): corta os graves conforme sobe o filtro"
+                  >
+                    HP (HIGH)
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div class="synth-macros-trio">
               <div class="control-group compact">
                 <div class="label-row">
@@ -299,7 +334,7 @@
 
               <div class="control-group compact">
                 <div class="label-row">
-                  <label for="input-cutoff">FILTRO</label>
+                  <label for="input-cutoff" id="label-cutoff">FILTRO (LP)</label>
                   <span class="val-badge" id="val-cutoff">100%</span>
                 </div>
                 <input
@@ -551,6 +586,52 @@
               <button type="button" class="drum-sample-btn" data-sample="rim">RIM</button>
             </div>
 
+            <!-- Mixer Individual de Volume das 6 Peças do Drum Kit -->
+            <div class="drum-piece-mixer" aria-label="Volume individual de cada peça da bateria">
+              <div class="drum-piece-vol-cell">
+                <div class="drum-piece-vol-head">
+                  <span>KICK</span>
+                  <span id="val-drum-piece-kick">100%</span>
+                </div>
+                <input type="range" class="drum-piece-vol-slider" data-piece-vol="kick" min="0.00" max="1.40" step="0.05" value="1.00" aria-label="Volume Kick" />
+              </div>
+              <div class="drum-piece-vol-cell">
+                <div class="drum-piece-vol-head">
+                  <span>SNARE</span>
+                  <span id="val-drum-piece-snare">100%</span>
+                </div>
+                <input type="range" class="drum-piece-vol-slider" data-piece-vol="snare" min="0.00" max="1.40" step="0.05" value="1.00" aria-label="Volume Snare" />
+              </div>
+              <div class="drum-piece-vol-cell">
+                <div class="drum-piece-vol-head">
+                  <span>CLAP</span>
+                  <span id="val-drum-piece-clap">100%</span>
+                </div>
+                <input type="range" class="drum-piece-vol-slider" data-piece-vol="clap" min="0.00" max="1.40" step="0.05" value="1.00" aria-label="Volume Clap" />
+              </div>
+              <div class="drum-piece-vol-cell">
+                <div class="drum-piece-vol-head">
+                  <span>C-HAT</span>
+                  <span id="val-drum-piece-ch">100%</span>
+                </div>
+                <input type="range" class="drum-piece-vol-slider" data-piece-vol="ch" min="0.00" max="1.40" step="0.05" value="1.00" aria-label="Volume Closed Hat" />
+              </div>
+              <div class="drum-piece-vol-cell">
+                <div class="drum-piece-vol-head">
+                  <span>O-HAT</span>
+                  <span id="val-drum-piece-oh">100%</span>
+                </div>
+                <input type="range" class="drum-piece-vol-slider" data-piece-vol="oh" min="0.00" max="1.40" step="0.05" value="1.00" aria-label="Volume Open Hat" />
+              </div>
+              <div class="drum-piece-vol-cell">
+                <div class="drum-piece-vol-head">
+                  <span>RIM</span>
+                  <span id="val-drum-piece-rim">100%</span>
+                </div>
+                <input type="range" class="drum-piece-vol-slider" data-piece-vol="rim" min="0.00" max="1.40" step="0.05" value="1.00" aria-label="Volume Rim" />
+              </div>
+            </div>
+
             <!-- Tamanho do Compasso + Grade de Passos da Bateria -->
             <div class="step-grid-header">
               <div class="compasso-size-bar">
@@ -600,8 +681,8 @@
     </div>
   </main>
 
-  <script defer src="sprites.js?v=20261230c"></script>
-  <script defer src="audio.js?v=20261230c"></script>
-  <script defer src="radar.js?v=20261230c"></script>
+  <script defer src="sprites.js?v=20261230e"></script>
+  <script defer src="audio.js?v=20261230e"></script>
+  <script defer src="radar.js?v=20261230e"></script>
 </body>
 </html>

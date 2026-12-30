@@ -1123,7 +1123,8 @@
     warmSynthPatch(synthPatch) {
       if (!synthPatch || !this.ctx) return;
       const timbre = synthPatch.timbre || 'house_piano_chord';
-      const qCut = this._quantizeCutMod(synthPatch.cutoff);
+      const isHp = synthPatch.filterType === 'highpass';
+      const qCut = isHp ? 1.25 : this._quantizeCutMod(synthPatch.cutoff);
       this._ensureTimbreBaked(timbre, qCut);
     }
 
@@ -1216,7 +1217,9 @@
       patchEchoSend,
       voiceEchoMult = 1.0,
       approxDur = 0.75,
-      startTime = null
+      startTime = null,
+      filterType = 'lowpass',
+      cutMod = 1.0
     ) {
       if (this._bakingEchoOut) {
         this._bakingEchoOut.echoMult = voiceEchoMult;
@@ -1237,6 +1240,7 @@
             oldest.vGain.gain.setTargetAtTime(0.0001, curTime, 0.008);
             setTimeout(() => {
               try {
+                if (oldest.postFilter) oldest.postFilter.disconnect();
                 oldest.vGain.disconnect();
                 if (oldest.send) oldest.send.disconnect();
               } catch (_) {}
@@ -1245,9 +1249,31 @@
         }
       }
 
+      let postFilter = null;
+      if (filterType === 'highpass') {
+        postFilter = this.ctx.createBiquadFilter();
+        postFilter.type = 'highpass';
+        postFilter.Q.setValueAtTime(2.0, now);
+        const norm = Math.max(0, Math.min(1, (cutMod - 0.3) / 1.9));
+        const hpFreq = Math.min(4200, 40 * Math.pow(95, Math.pow(norm, 0.82)));
+        postFilter.frequency.setValueAtTime(hpFreq, now);
+      } else if (cutMod < 0.98) {
+        postFilter = this.ctx.createBiquadFilter();
+        postFilter.type = 'lowpass';
+        postFilter.Q.setValueAtTime(1.6, now);
+        const normLp = Math.max(0, Math.min(1, (cutMod - 0.3) / 0.68));
+        const lpFreq = 180 * Math.pow(62, normLp);
+        postFilter.frequency.setValueAtTime(lpFreq, now);
+      }
+
       const vGain = this.ctx.createGain();
       vGain.gain.setValueAtTime(Math.max(0, patchVolume), now);
-      node.connect(vGain);
+      if (postFilter) {
+        node.connect(postFilter);
+        postFilter.connect(vGain);
+      } else {
+        node.connect(vGain);
+      }
       vGain.connect(this.masterGain);
 
       let send = null;
@@ -1259,7 +1285,7 @@
         send.connect(this.delayInput);
       }
 
-      const voiceEntry = { vGain, send, cleaned: false };
+      const voiceEntry = { vGain, send, postFilter, cleaned: false };
       this.activeVoices.push(voiceEntry);
 
       const aheadSec = Math.max(0, now - curTime);
@@ -1269,6 +1295,7 @@
           const idx = this.activeVoices.indexOf(voiceEntry);
           if (idx !== -1) this.activeVoices.splice(idx, 1);
           try {
+            if (postFilter) postFilter.disconnect();
             vGain.disconnect();
             if (send) send.disconnect();
           } catch (_) {}
@@ -1277,18 +1304,18 @@
     }
 
     _toBassRegister(freqHz) {
-      // Preserva fielmente a oitava escolhida pelo usuário (desde C1/C2 até C6!)
+      // Preserva fielmente a oitava escolhida + deslocamento do Synth!
       let f = freqHz;
-      while (f > 2200) f *= 0.5;
-      while (f < 30) f *= 2.0;
+      while (f > 2400) f *= 0.5;
+      while (f < 22) f *= 2.0;
       return f;
     }
 
     _toMidRegister(freqHz) {
-      // Preserva fielmente a oitava escolhida pelo usuário (desde C1/C2 até C6!)
+      // Preserva fielmente a oitava escolhida + deslocamento do Synth!
       let f = freqHz;
-      while (f > 3200) f *= 0.5;
-      while (f < 30) f *= 2.0;
+      while (f > 3800) f *= 0.5;
+      while (f < 22) f *= 2.0;
       return f;
     }
 
@@ -1417,31 +1444,47 @@
 
       const sIdx = synthPatch && synthPatch.synthIdx !== undefined ? synthPatch.synthIdx : 0;
       const timbre = (synthPatch && synthPatch.timbre) || 'house_piano_chord';
+      const filterType =
+        synthPatch && synthPatch.filterType === 'highpass' ? 'highpass' : 'lowpass';
       const cutMod = Math.max(0.25, Math.min(2.4, (synthPatch && synthPatch.cutoff) ?? 1.0));
       const echoSend = Math.max(0, Math.min(0.85, (synthPatch && synthPatch.echoSend) ?? 0.3));
       const volume = Math.max(0, Math.min(1.25, (synthPatch && synthPatch.volume) ?? 0.9));
       if (volume <= 0.001) return;
+
+      const octShift = Math.max(
+        -2,
+        Math.min(2, Math.round((synthPatch && synthPatch.octaveShift) || 0))
+      );
+      const octMult = Math.pow(2, octShift);
 
       const baseNow =
         whenTime !== null && whenTime > this.ctx.currentTime
           ? whenTime
           : this.ctx.currentTime;
 
-      const freq = Math.max(28, Math.min(4200, freqHz));
-      const triad =
-        chordFreqs && chordFreqs.length >= 3
-          ? chordFreqs
-          : [freq, freq * 1.1892, freq * 1.4983];
+      const freq = Math.max(24, Math.min(4200, freqHz * octMult));
+      let triad;
+      if (chordFreqs && chordFreqs.length >= 3) {
+        triad = chordFreqs.map((cf) => Math.max(24, Math.min(4200, cf * octMult)));
+        // Se o Synth desceu oitava e levou a fundamental do acorde p/ subgrave (<130Hz), abre 3ª e 5ª!
+        if (octShift < 0 && triad[0] < 130 && triad[1] < triad[0] * 1.9) {
+          triad[1] = Math.min(4200, triad[1] * 2);
+          triad[2] = Math.min(4200, triad[2] * 2);
+        }
+      } else {
+        const openMult = freq < 130 ? 2.0 : 1.0;
+        triad = [freq, freq * 1.1892 * openMult, freq * 1.4983 * openMult];
+      }
 
-      // Caminho rápido via Sample Baking (1 a 3 BufferSources leves em vez de 20+ osciladores/filtros FM!)
-      const qCut = this._quantizeCutMod(cutMod);
+      // Caminho rápido via Sample Baking (em High-Pass usa banco brilhante e filtra em tempo real!)
+      const qCut = filterType === 'highpass' ? 1.25 : this._quantizeCutMod(cutMod);
+      const engineCut = filterType === 'highpass' ? 1.25 : cutMod;
       this._ensureTimbreBaked(timbre, qCut);
       const bankKey = `${timbre}_${qCut.toFixed(2)}`;
       const bank = this.bakedSynths.get(bankKey);
 
       if (bank && bank.samples && bank.samples.length > 0) {
         if (!isChord) {
-          // Nota única: apenas 1 BufferSource conectado direto (mínimo absoluto de nós!)
           const ref = this._pickNearestBakedSample(bank.samples, freq);
           const rate = Math.max(0.25, Math.min(4.0, freq / ref.freq));
           const src = this.ctx.createBufferSource();
@@ -1458,7 +1501,9 @@
             echoSend,
             bank.echoMult,
             bank.dur / rate,
-            baseNow
+            baseNow,
+            filterType,
+            cutMod
           );
           src.start(baseNow);
           return;
@@ -1469,7 +1514,7 @@
         let maxTail = bank.dur;
 
         triad.forEach((vf, vIdx) => {
-          const clampedF = Math.max(28, Math.min(4200, vf));
+          const clampedF = Math.max(24, Math.min(4200, vf));
           const ref = this._pickNearestBakedSample(bank.samples, clampedF);
           const rate = Math.max(0.25, Math.min(4.0, clampedF / ref.freq));
           const src = this.ctx.createBufferSource();
@@ -1492,7 +1537,9 @@
           echoSend,
           bank.echoMult,
           maxTail,
-          baseNow
+          baseNow,
+          filterType,
+          cutMod
         );
         return;
       }
@@ -1516,11 +1563,13 @@
           isChord,
           isChord ? triad : [freq],
           sIdx,
-          cutMod,
+          engineCut,
           volume,
           echoSend,
           0,
-          baseNow
+          baseNow,
+          filterType,
+          cutMod
         );
       } else {
         triad.forEach((vf, vIdx) => {
@@ -1530,11 +1579,13 @@
             vIdx === 0,
             [vf],
             sIdx,
-            cutMod,
+            engineCut,
             volume * 0.56,
             echoSend,
             vIdx * 0.004,
-            baseNow
+            baseNow,
+            filterType,
+            cutMod
           );
         });
       }
@@ -1550,14 +1601,25 @@
       volume,
       echoSend,
       startOffsetSec = 0,
-      explicitBaseTime = null
+      explicitBaseTime = null,
+      filterType = 'lowpass',
+      postCutMod = 1.0
     ) {
       const refNow =
         explicitBaseTime !== null ? explicitBaseTime : this.ctx.currentTime;
       const now = refNow + startOffsetSec;
       const isMultiVoice = voices.length > 1;
       const connectOut = (node, echoMult = 1.0, approxDur = 0.85) => {
-        this._routeSynthVoice(node, volume, echoSend, echoMult, approxDur, now);
+        this._routeSynthVoice(
+          node,
+          volume,
+          echoSend,
+          echoMult,
+          approxDur,
+          now,
+          filterType,
+          postCutMod
+        );
       };
 
       switch (timbre) {
