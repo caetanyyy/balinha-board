@@ -54,7 +54,7 @@
   const AUDIO_SAFETY_FLOOR_SEC = 0.005;    // Margem mínima de 5ms à frente do ponteiro da thread de áudio
   const NUM_LIVE_SCENES = 4;
   const MAX_RECORDING_SECONDS = 300; // Limite seguro de 5 minutos (~5-6 MB) no celular/PC
-  const LIVE_SET_STORAGE_KEY = 'balinha_board_liveset_v5';
+  const LIVE_SET_STORAGE_KEY = 'balinha_board_liveset_v6';
 
   function utf8ToBase64Url(str) {
     const bytes = new TextEncoder().encode(str);
@@ -465,22 +465,22 @@
 
   const RADAR_THEME_PALETTES = {
     candies: buildRadarThemePalette({
-      phosphor: ['#171005', '#291d09', '#4a3410', '#7a5619', '#b38024', '#ebb63b', '#ffebb0'],
-      outside: '#120d04',
-      bezelDark: '#38280d',
-      bezelMid: '#7a571c',
-      bezelLight: '#deac47',
-      grid: '#3d2c0f',
-      gridBright: '#73521b',
-      gridLit: '#ffd97d',
-      beamGlow: '#ebb63b',
-      beamCore: '#fffbe6',
-      orbitDot: '#f5d478',
-      cardinalTick: '#fae09e',
-      kickRing: '#ffcc5c',
-      hubBase: '#45300d',
-      hubCenter: '#ebb63b',
-      metaTheme: '#d9a336',
+      phosphor: ['#1a1412', '#281f1b', '#42322b', '#6b4f41', '#9c755c', '#d6a97c', '#ffd580'],
+      outside: '#140f0e',
+      bezelDark: '#362923',
+      bezelMid: '#705445',
+      bezelLight: '#e3b888',
+      grid: '#382a24',
+      gridBright: '#6b5041',
+      gridLit: '#ffd580',
+      beamGlow: '#ffd580',
+      beamCore: '#fff9ed',
+      orbitDot: '#ffe5b8',
+      cardinalTick: '#ffe7b8',
+      kickRing: '#ffc89e',
+      hubBase: '#402e26',
+      hubCenter: '#ffd580',
+      metaTheme: '#ffd580',
     }),
     flowers: buildRadarThemePalette({
       phosphor: ['#1a0615', '#2e0b25', '#521240', '#871c66', '#c72c91', '#ff5cb8', '#ffb3df'],
@@ -543,7 +543,7 @@
 
       this.welcomeOpen = true;
       this.config = {
-        themeMode: 'candies',
+        themeMode: 'flowers',
         sweepSpeedRadPerSec: 3.1416, // 120 BPM
         trailArcRad: 1.15,
         // No mobile, Dither Bayer fica sempre OFF (elimina leitura extra da matriz 65KB por pixel e facilita compressão da GPU)
@@ -557,7 +557,7 @@
         baseOctave: 3,
         octaves: 2,
       };
-      this.activeRadarColors = RADAR_THEME_PALETTES.candies;
+      this.activeRadarColors = RADAR_THEME_PALETTES.flowers;
 
       this.activeSynthIdx = 0;
 
@@ -1609,7 +1609,7 @@
           scaleKey: resolveDict(scaleList, gArr[2], 'minor_pentatonic'),
           baseOctave: gArr[3],
           octaves: gArr[4],
-          themeMode: gArr[5] === 1 ? 'sharks' : gArr[5] === 2 ? 'flowers' : 'candies',
+          themeMode: gArr[5] === 1 ? 'sharks' : gArr[5] === 0 ? 'candies' : 'flowers',
         },
         activeSceneIdx: gArr[6] ?? 0,
         scenes,
@@ -2309,32 +2309,32 @@
       const bCtx = this.candyJarBgCanvas.getContext('2d');
       bCtx.imageSmoothingEnabled = false;
 
-      // Papel de parede listradinho aconchegante de confeitaria em tons mel/cacau (256x50)
+      // Papel de parede listradinho pastel/cacau suave de confeitaria (256x50)
       for (let y = 0; y < 50; y++) {
         for (let x = 0; x < GARDEN_W; x++) {
           const stripe = Math.floor(x / 10) % 2 === 0;
           const b = BAYER_4X4[y & 3][x & 3];
           if (y < 14) {
-            bCtx.fillStyle = stripe ? '#241908' : '#1b1206';
+            bCtx.fillStyle = stripe ? '#241c19' : '#1b1412';
           } else {
             bCtx.fillStyle = stripe
               ? b > 9
-                ? '#2e200b'
-                : '#261a09'
-              : '#1c1306';
+                ? '#2e2320'
+                : '#261d1a'
+              : '#1d1614';
           }
           bCtx.fillRect(x, y, 1, 1);
         }
       }
 
-      // Estrelinhas doces decorativas nas laterais fora do pote
+      // Estrelinhas doces pastel nas laterais fora do pote
       const sideTwinkles = [
-        [16, 12, '#ffe066'],
-        [30, 28, '#ffd280'],
-        [20, 40, '#8cf0ff'],
-        [238, 14, '#ffe066'],
-        [225, 30, '#99ffdd'],
-        [240, 41, '#ffb8a8'],
+        [16, 12, '#ffd580'],
+        [30, 28, '#ffc8b8'],
+        [20, 40, '#a3e4f5'],
+        [238, 14, '#ffd580'],
+        [225, 30, '#a8ebd0'],
+        [240, 41, '#ffc8b8'],
       ];
       sideTwinkles.forEach(([sx, sy, col]) => {
         bCtx.fillStyle = col;
@@ -2344,18 +2344,18 @@
         bCtx.fillRect(sx, sy, 1, 1);
       });
 
-      // Prateleira de madeira caramelo/mel na base (y = 50..55)
+      // Prateleira de madeira biscoito/pêssego suave na base (y = 50..55)
       for (let x = 0; x < GARDEN_W; x++) {
-        bCtx.fillStyle = x % 4 === 0 ? '#f5cf70' : '#cc9833';
+        bCtx.fillStyle = x % 4 === 0 ? '#ffd580' : '#d1a377';
         bCtx.fillRect(x, 50, 1, 1);
-        bCtx.fillStyle = '#7a5214';
+        bCtx.fillStyle = '#75533d';
         bCtx.fillRect(x, 51, 1, 2);
-        bCtx.fillStyle = (x + 2) % 16 === 0 ? '#261805' : '#452c0a';
+        bCtx.fillStyle = (x + 2) % 16 === 0 ? '#261b16' : '#422f25';
         bCtx.fillRect(x, 53, 1, 3);
       }
 
       // Sombra do pote na prateleira
-      bCtx.fillStyle = '#291905';
+      bCtx.fillStyle = '#261a14';
       bCtx.fillRect(58, 51, 140, 1);
 
       // Interior traseiro translúcido do pote de vidro + bordas laterais
@@ -3291,7 +3291,7 @@
 
       // Tabela pré-computada em ponto fixo (x16) para o decaimento do rastro do radar!
       this.trailScaled16LUT = new Uint8Array(ANGLE_QUANT_SIZE);
-      const pal = RADAR_THEME_PALETTES[this.config.themeMode] || RADAR_THEME_PALETTES.candies;
+      const pal = RADAR_THEME_PALETTES[this.config.themeMode] || RADAR_THEME_PALETTES.flowers;
       this.activeRadarColors = pal;
       const numLevels = pal.phosphor.length - 1;
       const trailArc = this.config.trailArcRad;
@@ -3382,7 +3382,7 @@
     }
 
     applyRadarThemePalette(mode) {
-      const pal = RADAR_THEME_PALETTES[mode] || RADAR_THEME_PALETTES.candies;
+      const pal = RADAR_THEME_PALETTES[mode] || RADAR_THEME_PALETTES.flowers;
       this.activeRadarColors = pal;
       if (!this.exteriorIndices || !this.frameBuffer || !this.basePixelType) return;
       const ext = this.exteriorIndices;
@@ -4384,17 +4384,20 @@
       const statusEl = document.getElementById('live-scene-status');
       if (statusEl) {
         if (this.copyFromMode) {
+          statusEl.hidden = false;
           statusEl.textContent = `CLIQUE NO PRESET P/ COPIAR → #${
             this.editingSceneIdx + 1
           }`;
           statusEl.classList.add('is-waiting');
         } else if (this.queuedSceneIdx !== null) {
+          statusEl.hidden = false;
           statusEl.textContent = `#${this.playingSceneIdx + 1} → #${
             this.queuedSceneIdx + 1
           } (FIM COMPASSO)`;
           statusEl.classList.add('is-waiting');
         } else {
-          statusEl.textContent = `NO AR: PRESET ${this.playingSceneIdx + 1}`;
+          statusEl.hidden = true;
+          statusEl.textContent = '';
           statusEl.classList.remove('is-waiting');
         }
       }
@@ -4722,7 +4725,7 @@
       const sweepQ =
         Math.floor((this.sweepAngle / TWO_PI) * ANGLE_QUANT_SIZE) & ANGLE_QUANT_MASK;
       const useDither = this.config.ditherEnabled;
-      const pal = this.activeRadarColors || RADAR_THEME_PALETTES.candies;
+      const pal = this.activeRadarColors || RADAR_THEME_PALETTES.flowers;
       const phosphor = pal.phosphor;
       const cGrid = pal.grid;
       const cGridBright = pal.gridBright;
@@ -4976,7 +4979,7 @@
 
     renderSweepBeamAndHub() {
       const ctx = this.ctx;
-      const pal = this.activeRadarColors || RADAR_THEME_PALETTES.candies;
+      const pal = this.activeRadarColors || RADAR_THEME_PALETTES.flowers;
       const endX = CENTER + Math.cos(this.sweepAngle) * (RADAR_RADIUS - 1);
       const endY = CENTER + Math.sin(this.sweepAngle) * (RADAR_RADIUS - 1);
 
@@ -5050,7 +5053,7 @@
         document.body.dataset.theme = mode;
       }
 
-      const pal = RADAR_THEME_PALETTES[mode] || RADAR_THEME_PALETTES.candies;
+      const pal = RADAR_THEME_PALETTES[mode] || RADAR_THEME_PALETTES.flowers;
       const metaTheme = document.getElementById('meta-theme-color');
       if (metaTheme) {
         metaTheme.setAttribute('content', pal.metaTheme);
@@ -5114,7 +5117,7 @@
       autoBtn.type = 'button';
       autoBtn.className = 'note-pill auto-pill';
       autoBtn.textContent = 'AUTO';
-      autoBtn.title = 'Sem nota fixa: usa a opção de Melodia das Batidas';
+      autoBtn.title = 'Sem nota fixa: usa a opção de Arpejo';
       autoBtn.classList.toggle('active', this.synthBrushNoteIdx === null);
       autoBtn.addEventListener('click', () => {
         this.synthBrushNoteIdx = null;

@@ -62,60 +62,60 @@ body[data-theme='flowers'] {
   --font-pixel-data: 'VT323', 'Consolas', 'Courier New', monospace;
 }
 
-/* Paleta Balinhas — Amarelo Mel / Âmbar / Caramelo Suave & Confortável */
+/* Paleta Balinhas — Light Orange Pastel (#ffd580) / Pêssego Creme Suave & Descansado */
 body[data-theme='candies'] {
-  --bg-deep: #140f06;
-  --bg-radial-top: #30220c;
-  --bg-scanline: rgba(240, 190, 70, 0.025);
-  --bg-shell: #241a0b;
-  --bg-panel: #1b1307;
-  --bg-card: #2c200e;
-  --surface-inset: #161005;
-  --surface-sub: #1d1508;
-  --surface-deep: #120d04;
-  --surface-hover: #3b2b12;
-  --surface-active-soft: #4d3716;
+  --bg-deep: #1a1514;
+  --bg-radial-top: #2b211e;
+  --bg-scanline: rgba(255, 213, 128, 0.02);
+  --bg-shell: #251d1a;
+  --bg-panel: #1e1715;
+  --bg-card: #2d231f;
+  --surface-inset: #181210;
+  --surface-sub: #211a17;
+  --surface-deep: #140f0e;
+  --surface-hover: #382c27;
+  --surface-active-soft: #473730;
 
-  --border-light: #f0cb6e;
-  --border-mid: #a87b24;
-  --border-dark: #47320d;
-  --border-subtle: #6e5019;
-  --border-inner: #594014;
+  --border-light: #ffd580;
+  --border-mid: #b58967;
+  --border-dark: #402f27;
+  --border-subtle: #6e5343;
+  --border-inner: #574136;
 
-  --theme-accent: #ebb63b;
-  --theme-accent-soft: #f7de9c;
-  --theme-text: #fff7e2;
-  --theme-label: #e0c179;
-  --theme-muted: #bfa05a;
-  --theme-shadow-title: #4d3408;
-  --theme-glow: rgba(235, 182, 59, 0.2);
-  --theme-glow-strong: rgba(235, 182, 59, 0.5);
-  --theme-inset-hi: rgba(255, 232, 173, 0.26);
+  --theme-accent: #ffd580;
+  --theme-accent-soft: #ffe7b8;
+  --theme-text: #fff8ee;
+  --theme-label: #e6c8ab;
+  --theme-muted: #bda08a;
+  --theme-shadow-title: #473225;
+  --theme-glow: rgba(255, 213, 128, 0.15);
+  --theme-glow-strong: rgba(255, 213, 128, 0.34);
+  --theme-inset-hi: rgba(255, 231, 184, 0.2);
 
-  /* Bloco 1 uniforme: Âmbar / Mel Tostado */
-  --b1-frame-bg: #1b1307;
-  --b1-frame-border: #70521a;
-  --b1-bg: #33240d;
-  --b1-bg-hover: #473313;
-  --b1-border: #b88728;
-  --b1-text: #fff5d6;
-  --b1-active-bg: #5e4214;
-  --b1-active-border: #f5d478;
+  /* Bloco 1 uniforme: Cacau Suave & Borda Pêssego Pastel */
+  --b1-frame-bg: #1d1614;
+  --b1-frame-border: #6e5343;
+  --b1-bg: #322621;
+  --b1-bg-hover: #42332c;
+  --b1-border: #ba8f6d;
+  --b1-text: #fff6e8;
+  --b1-active-bg: #543f35;
+  --b1-active-border: #ffd580;
 
-  /* Bloco 2 uniforme: Caramelo / Pêssego Torrado Suave */
-  --b2-frame-bg: #1f120b;
-  --b2-frame-border: #784226;
-  --b2-bg: #382014;
-  --b2-bg-hover: #4f2d1c;
-  --b2-border: #c77446;
-  --b2-text: #ffe9db;
+  /* Bloco 2 uniforme: Rosé / Coral Pastel Aconchegante */
+  --b2-frame-bg: #211819;
+  --b2-frame-border: #755357;
+  --b2-bg: #342527;
+  --b2-bg-hover: #463235;
+  --b2-border: #cca09e;
+  --b2-text: #fff1ef;
 
   --pink-neon: var(--theme-accent);
   --pink-pastel: var(--theme-accent-soft);
   --pink-cream: var(--theme-text);
-  --cyan-neon: #5cc8f2;
-  --mint-bloom: #7ce8ad;
-  --gold-pixel: #ffd966;
+  --cyan-neon: #9fd9eb;
+  --mint-bloom: #a3e8c6;
+  --gold-pixel: #ffe2a8;
 }
 
 /* Paleta Tubarões — Azul Oceânico / Marinho Confortável & Água-Marinha */
@@ -482,11 +482,11 @@ body {
 }
 
 .theme-switch-btn[data-theme='candies'].active {
-  background: #f0be46;
-  color: #211504;
+  background: #ffd580;
+  color: #291b14;
   border-color: #ffffff;
   font-weight: bold;
-  box-shadow: 0 0 12px rgba(240, 190, 70, 0.5);
+  box-shadow: 0 0 10px rgba(255, 213, 128, 0.42);
 }
 
 .theme-switch-btn[data-theme='sharks'].active {
@@ -836,6 +836,10 @@ input[type='range'].bpm-range-slider::-moz-range-thumb {
   font-size: 0.58rem;
   color: var(--pink-pastel);
   letter-spacing: 0.6px;
+}
+
+.live-scene-status[hidden] {
+  display: none !important;
 }
 
 .live-scene-status {

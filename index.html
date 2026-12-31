@@ -8,7 +8,7 @@
     name="description"
     content="Radar naval musical retrô 16-bit cor-de-rosa com 3 sintetizadores simultâneos, escalas musicais, drum machine 909/808 e jardim/aquário em pixel-art."
   />
-  <meta name="theme-color" id="meta-theme-color" content="#d9a336" />
+  <meta name="theme-color" id="meta-theme-color" content="#ff4da6" />
   <meta property="og:title" content="Balinha Board — Radar Musical 16-Bit &amp; Groovebox" />
   <meta
     property="og:description"
@@ -22,9 +22,9 @@
     href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261231a" />
+  <link rel="stylesheet" href="style.css?v=20261231b" />
 </head>
-<body data-theme="candies">
+<body data-theme="flowers">
   <main class="console-shell">
     <header class="console-header" id="project-io-header">
       <h1>BALINHA BOARD</h1>
@@ -126,10 +126,10 @@
       <!-- Coluna Esquerda: Seletor Balinhas/Flores/Tubarões + Pote/Jardim/Aquário + Radar CRT -->
       <section class="radar-viewport-panel" aria-label="Habitat e Visor do Radar">
         <div class="theme-switcher" role="group" aria-label="Escolher entre Balinhas, Flores e Tubarões">
-          <button type="button" class="theme-switch-btn active" data-theme="candies">
+          <button type="button" class="theme-switch-btn" data-theme="candies">
             🍬 BALINHAS
           </button>
-          <button type="button" class="theme-switch-btn" data-theme="flowers">
+          <button type="button" class="theme-switch-btn active" data-theme="flowers">
             🌸 FLORES
           </button>
           <button type="button" class="theme-switch-btn" data-theme="sharks">
@@ -139,7 +139,7 @@
 
         <div class="garden-frame">
           <div class="garden-topbar">
-            <span class="garden-title" id="habitat-title">POTE DE BALINHAS</span>
+            <span class="garden-title" id="habitat-title">JARDIM DAS FLORZINHAS</span>
           </div>
           <div class="garden-canvas-wrap">
             <canvas id="garden-canvas" width="256" height="56"></canvas>
@@ -226,7 +226,7 @@
               </select>
             </div>
             <div class="field-cell">
-              <label for="select-octaves">OITAVAS ACIMA (MÁX 5 / C6)</label>
+              <label for="select-octaves">OITAVAS ACIMA</label>
               <select id="select-octaves" class="retro-select">
                 <option value="1">+1 Oitava (até C4)</option>
                 <option value="2" selected>+2 Oitavas (até C5)</option>
@@ -247,7 +247,7 @@
         <section class="retro-card live-scenes-card" id="live-scenes-card" aria-label="Presets de Live Set">
           <div class="live-scenes-header">
             <span class="live-scenes-title">LIVE SET // PRESETS</span>
-            <span id="live-scene-status" class="live-scene-status">NO AR: PRESET 1</span>
+            <span id="live-scene-status" class="live-scene-status" hidden></span>
             <button
               type="button"
               id="btn-copy-scene"
@@ -427,7 +427,7 @@
                   <select id="select-rhythm" class="retro-select"></select>
                 </div>
                 <div class="field-cell">
-                  <label for="select-motion">MELODIA DAS BATIDAS (AUTO)</label>
+                  <label for="select-motion">ARPEJO</label>
                   <select id="select-motion" class="retro-select">
                     <option value="random_scale" selected>Sorteio na Escala</option>
                     <option value="wave">Onda (Vai e Volta)</option>
@@ -453,7 +453,7 @@
                     type="button"
                     id="btn-reset-step-notes"
                     class="note-reset-btn"
-                    title="Limpa as notas fixas deste Synth para que os passos usem a Melodia das Batidas"
+                    title="Limpa as notas fixas deste Synth para que os passos usem o Arpejo"
                   >
                     NOTAS → AUTO
                   </button>
@@ -807,12 +807,15 @@
     >
       <div class="retro-modal-card welcome-modal-card">
         <div class="welcome-modal-header">
-          <h2 id="welcome-modal-title" class="welcome-modal-title">🍬 BALINHA BOARD</h2>
+          <h2 id="welcome-modal-title" class="welcome-modal-title">🌸 BALINHA BOARD</h2>
         </div>
 
         <div class="welcome-modal-body">
           <p>
             Balinha Board é um ambiente musical feito com vibe coding e de código aberto com sintetizadores, sequenciador e drum machine. É um projeto feito por diversão e para se divertir sem precisar baixar programas, ter equipamentos musicais ou até conhecimento de música. Roda bem em computador e celulares, apesar de que pode sofrer em alguns celulares menos potentes.
+          </p>
+          <p>
+            Você pode salvar seu projeto e carregar novamente quando quiser, além de compartilhar o projeto com amigues.
           </p>
           <p class="welcome-modal-author">
             Feito por Caetany (<a
@@ -831,8 +834,8 @@
     </div>
   </main>
 
-  <script defer src="sprites.js?v=20261231a"></script>
-  <script defer src="audio.js?v=20261231a"></script>
-  <script defer src="radar.js?v=20261231a"></script>
+  <script defer src="sprites.js?v=20261231b"></script>
+  <script defer src="audio.js?v=20261231b"></script>
+  <script defer src="radar.js?v=20261231b"></script>
 </body>
 </html>
