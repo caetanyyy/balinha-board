@@ -8,16 +8,20 @@
     FLOWER_PALETTES,
     SHARK_PALETTES,
     CANDY_PALETTES,
+    WORM_PALETTES,
     BUD_SPRITE,
     FIN_SPRITE,
     CANDY_POP_SPRITE,
+    WORM_PEEK_SPRITE,
     FLOWER_TEMPLATES,
     SHARK_TEMPLATES,
     CANDY_TEMPLATES,
+    WORM_TEMPLATES,
     drawPixelSprite,
     drawGardenPlant,
     drawAquariumShark,
     drawJarCandy,
+    drawSoilWorm,
     drawPixelLine,
     drawPixelCircle,
     RetroAudio,
@@ -110,6 +114,15 @@
       fill: '#b3ffe0',
       fillDim: '#57f2b0',
       rootFill: '#e0fff2',
+    },
+    {
+      name: 'SYNTH 4',
+      tag: 'S4',
+      halo: '#8a4b14',
+      outer: '#ff9f43',
+      fill: '#ffd8ad',
+      fillDim: '#ffb86c',
+      rootFill: '#fff0db',
     },
   ];
 
@@ -518,6 +531,24 @@
       hubCenter: '#3db8f5',
       metaTheme: '#2589cc',
     }),
+    worms: buildRadarThemePalette({
+      phosphor: ['#1a0f11', '#2b181b', '#47272c', '#733d45', '#a65863', '#db7b85', '#ffb8bf'],
+      outside: '#130b0d',
+      bezelDark: '#381a1f',
+      bezelMid: '#75363f',
+      bezelLight: '#e68a92',
+      grid: '#3d1d22',
+      gridBright: '#70343d',
+      gridLit: '#ffa8b0',
+      beamGlow: '#f08080',
+      beamCore: '#fff2f2',
+      orbitDot: '#ffb8be',
+      cardinalTick: '#ffc4c4',
+      kickRing: '#ff9999',
+      hubBase: '#421b20',
+      hubCenter: '#f08080',
+      metaTheme: '#f08080',
+    }),
   };
 
   class RadarEngine {
@@ -560,6 +591,7 @@
       this.activeRadarColors = RADAR_THEME_PALETTES.flowers;
 
       this.activeSynthIdx = 0;
+      this.activeSynthSubTab = 'effects';
 
       // Pincel de edição de passos do Synth:
       // synthBrushType: 1 = Nota Única (●), 2 = Acorde na Escala (◆)
@@ -603,6 +635,9 @@
       this.aquariumBubbles = [];
       this.jarCandies = [];
       this.jarSparkles = [];
+      this.soilWorms = [];
+      this.soilCrumbs = [];
+      this.wormFireflies = [];
       this.kelpStalks = [
         { x: 18, h: 16, phase: 0.2, c1: '#17734d', c2: '#3df2a3' },
         { x: 22, h: 11, phase: 1.1, c1: '#17734d', c2: '#3df2a3' },
@@ -667,6 +702,7 @@
       this.initCandyJarBackdrop();
       this.initGardenBackdrop();
       this.initAquariumBackdrop();
+      this.initWormSoilBackdrop();
       this.initBaseLookupTables();
       this.rebuildScaleOrbits(false);
       this.bindUI();
@@ -732,6 +768,26 @@
         filterType: opts.filterType === 'highpass' ? 'highpass' : 'lowpass',
         octaveShift: Math.max(-2, Math.min(2, Math.round(opts.octaveShift ?? 0))),
         echoSend: opts.echoSend ?? 0.3,
+        envAttack: opts.envAttack ?? 0.003,
+        envDecay: opts.envDecay ?? 0.25,
+        envSustain: opts.envSustain ?? 1.0,
+        envRelease: opts.envRelease ?? 0.40,
+        envGate: opts.envGate ?? 0.50,
+        lfoWave: opts.lfoWave || 'sine',
+        lfoRate: opts.lfoRate ?? 2.0,
+        lfoPhase: opts.lfoPhase ?? 0,
+        lfoDepth: opts.lfoDepth ?? 0,
+        lfoTargets: {
+          filter: opts.lfoTargets ? Boolean(opts.lfoTargets.filter) : true,
+          volume: opts.lfoTargets ? Boolean(opts.lfoTargets.volume) : false,
+          pitch: opts.lfoTargets ? Boolean(opts.lfoTargets.pitch) : false,
+          echo: opts.lfoTargets ? Boolean(opts.lfoTargets.echo) : false,
+          attack: opts.lfoTargets ? Boolean(opts.lfoTargets.attack) : false,
+          decay: opts.lfoTargets ? Boolean(opts.lfoTargets.decay) : false,
+          sustain: opts.lfoTargets ? Boolean(opts.lfoTargets.sustain) : false,
+          release: opts.lfoTargets ? Boolean(opts.lfoTargets.release) : false,
+          gate: opts.lfoTargets ? Boolean(opts.lfoTargets.gate) : false,
+        },
         spawnMode: opts.spawnMode || 'rhythm',
         rhythmPresetKey: presetKey,
         baseSteps,
@@ -807,6 +863,18 @@
               melodyMotion: 'arp_up',
               meanRadiansPerTarget: 1.60,
             }),
+            this._makeSynthState(3, {
+              enabled: false,
+              timbre: 'crystal_harp',
+              volume: 0.70,
+              cutoff: 1.15,
+              octaveShift: 1,
+              echoSend: 0.42,
+              rhythmPresetKey: 'contratempo',
+              baseSteps: 16,
+              melodyMotion: 'arp_up',
+              meanRadiansPerTarget: 1.45,
+            }),
           ],
           drumEnabled: true,
           drumKit: '909',
@@ -854,6 +922,17 @@
               baseSteps: 8,
               melodyMotion: 'arp_up',
               meanRadiansPerTarget: 1.50,
+            }),
+            this._makeSynthState(3, {
+              enabled: false,
+              timbre: 'balearic_mallet',
+              volume: 0.72,
+              cutoff: 1.10,
+              echoSend: 0.36,
+              rhythmPresetKey: 'contratempo',
+              baseSteps: 16,
+              melodyMotion: 'wave',
+              meanRadiansPerTarget: 1.30,
             }),
           ],
           drumEnabled: true,
@@ -903,6 +982,18 @@
               melodyMotion: 'random_scale',
               meanRadiansPerTarget: 1.40,
             }),
+            this._makeSynthState(3, {
+              enabled: false,
+              timbre: 'sync_lead',
+              volume: 0.74,
+              cutoff: 1.15,
+              octaveShift: 1,
+              echoSend: 0.30,
+              rhythmPresetKey: 'euclid_5_8',
+              baseSteps: 16,
+              melodyMotion: 'arp_up',
+              meanRadiansPerTarget: 1.25,
+            }),
           ],
           drumEnabled: true,
           drumKit: '909',
@@ -951,6 +1042,18 @@
               melodyMotion: 'wave',
               meanRadiansPerTarget: 1.35,
             }),
+            this._makeSynthState(3, {
+              enabled: false,
+              timbre: 'fm_bell',
+              volume: 0.70,
+              cutoff: 1.15,
+              octaveShift: 1,
+              echoSend: 0.36,
+              rhythmPresetKey: 'galope_rpg',
+              baseSteps: 16,
+              melodyMotion: 'arp_up',
+              meanRadiansPerTarget: 1.40,
+            }),
           ],
           drumEnabled: true,
           drumKit: 'jungle',
@@ -968,6 +1071,7 @@
     cloneSceneInto(srcScene, destIdx) {
       const clonedSynths = srcScene.synths.map((s) => ({
         ...s,
+        lfoTargets: s.lfoTargets ? { ...s.lfoTargets } : { filter: true },
         rhythmPattern: [...s.rhythmPattern],
         stepNotes: [...s.stepNotes],
         arpCursor: 0,
@@ -1373,6 +1477,26 @@
             filterType: s.filterType === 'highpass' ? 'highpass' : 'lowpass',
             octaveShift: s.octaveShift || 0,
             echoSend: Number(s.echoSend.toFixed(3)),
+            envAttack: Number((s.envAttack ?? 0.003).toFixed(3)),
+            envDecay: Number((s.envDecay ?? 0.25).toFixed(3)),
+            envSustain: Number((s.envSustain ?? 1.0).toFixed(2)),
+            envRelease: Number((s.envRelease ?? 0.40).toFixed(3)),
+            envGate: Number((s.envGate ?? 0.50).toFixed(3)),
+            lfoWave: s.lfoWave || 'sine',
+            lfoRate: Number((s.lfoRate ?? 2.0).toFixed(2)),
+            lfoPhase: Math.round(s.lfoPhase ?? 0),
+            lfoDepth: Number((s.lfoDepth ?? 0).toFixed(2)),
+            lfoTargets: {
+              filter: Boolean(s.lfoTargets && s.lfoTargets.filter),
+              volume: Boolean(s.lfoTargets && s.lfoTargets.volume),
+              pitch: Boolean(s.lfoTargets && s.lfoTargets.pitch),
+              echo: Boolean(s.lfoTargets && s.lfoTargets.echo),
+              attack: Boolean(s.lfoTargets && s.lfoTargets.attack),
+              decay: Boolean(s.lfoTargets && s.lfoTargets.decay),
+              sustain: Boolean(s.lfoTargets && s.lfoTargets.sustain),
+              release: Boolean(s.lfoTargets && s.lfoTargets.release),
+              gate: Boolean(s.lfoTargets && s.lfoTargets.gate),
+            },
             spawnMode: s.spawnMode,
             rhythmPresetKey: s.rhythmPresetKey,
             baseSteps: s.baseSteps,
@@ -1451,6 +1575,28 @@
             Number((s.meanRadiansPerTarget ?? 1.0).toFixed(2)),
             s.octaveShift ?? 0,
             s.filterType === 'highpass' ? 1 : 0,
+            [
+              Math.round((s.envAttack ?? 0.003) * 1000),
+              Math.round((s.envDecay ?? 0.25) * 1000),
+              Math.round((s.envSustain ?? 1.0) * 100),
+              Math.round((s.envRelease ?? 0.40) * 1000),
+              Math.round((s.envGate ?? 0.50) * 1000),
+            ],
+            [
+              ['sine', 'triangle', 'sawtooth', 'square'].indexOf(s.lfoWave || 'sine'),
+              Math.round((s.lfoRate ?? 2.0) * 10),
+              Math.round(s.lfoPhase ?? 0),
+              Math.round((s.lfoDepth ?? 0) * 100),
+              (s.lfoTargets && s.lfoTargets.filter ? 1 : 0) |
+                (s.lfoTargets && s.lfoTargets.volume ? 2 : 0) |
+                (s.lfoTargets && s.lfoTargets.pitch ? 4 : 0) |
+                (s.lfoTargets && s.lfoTargets.echo ? 8 : 0) |
+                (s.lfoTargets && s.lfoTargets.attack ? 16 : 0) |
+                (s.lfoTargets && s.lfoTargets.decay ? 32 : 0) |
+                (s.lfoTargets && s.lfoTargets.sustain ? 64 : 0) |
+                (s.lfoTargets && s.lfoTargets.release ? 128 : 0) |
+                (s.lfoTargets && s.lfoTargets.gate ? 256 : 0),
+            ],
           ];
         });
         const trackStrs = DRUM_SAMPLES.map((k) =>
@@ -1488,7 +1634,13 @@
           idxOrStr(scaleList, g.scaleKey || 'minor_pentatonic'),
           g.baseOctave ?? 3,
           g.octaves ?? 2,
-          g.themeMode === 'sharks' ? 1 : g.themeMode === 'flowers' ? 2 : 0,
+          g.themeMode === 'sharks'
+            ? 1
+            : g.themeMode === 'flowers'
+            ? 2
+            : g.themeMode === 'worms'
+            ? 3
+            : 0,
           payload.activeSceneIdx ?? 0,
         ],
         compactScenes,
@@ -1545,6 +1697,10 @@
               }
             });
           }
+          const envArr = Array.isArray(sa[15]) ? sa[15] : null;
+          const lfoArr = Array.isArray(sa[16]) ? sa[16] : null;
+          const lfoWaves = ['sine', 'triangle', 'sawtooth', 'square'];
+          const lfoMask = lfoArr ? Number(lfoArr[4]) || 0 : 1;
           return {
             synthIdx: sIdx,
             enabled: Boolean(sa[0]),
@@ -1554,6 +1710,26 @@
             filterType: sa[14] === 1 ? 'highpass' : 'lowpass',
             octaveShift: Number.isInteger(sa[13]) ? sa[13] : 0,
             echoSend: ver === 2 ? Number(sa[4]) / 100 : sa[4],
+            envAttack: envArr ? Number(envArr[0]) / 1000 : 0.003,
+            envDecay: envArr ? Number(envArr[1]) / 1000 : 0.25,
+            envSustain: envArr ? Number(envArr[2]) / 100 : 1.0,
+            envRelease: envArr ? Number(envArr[3]) / 1000 : 0.40,
+            envGate: envArr ? Number(envArr[4]) / 1000 : 0.50,
+            lfoWave: lfoArr ? lfoWaves[lfoArr[0]] || 'sine' : 'sine',
+            lfoRate: lfoArr ? Number(lfoArr[1]) / 10 : 2.0,
+            lfoPhase: lfoArr ? Number(lfoArr[2]) || 0 : 0,
+            lfoDepth: lfoArr ? Number(lfoArr[3]) / 100 : 0,
+            lfoTargets: {
+              filter: Boolean(lfoMask & 1),
+              volume: Boolean(lfoMask & 2),
+              pitch: Boolean(lfoMask & 4),
+              echo: Boolean(lfoMask & 8),
+              attack: Boolean(lfoMask & 16),
+              decay: Boolean(lfoMask & 32),
+              sustain: Boolean(lfoMask & 64),
+              release: Boolean(lfoMask & 128),
+              gate: Boolean(lfoMask & 256),
+            },
             spawnMode: resolveDict(modeList, sa[5], 'rhythm'),
             rhythmPresetKey: resolveDict(rhythmList, sa[6], 'mel_house_prog'),
             baseSteps,
@@ -1609,7 +1785,14 @@
           scaleKey: resolveDict(scaleList, gArr[2], 'minor_pentatonic'),
           baseOctave: gArr[3],
           octaves: gArr[4],
-          themeMode: gArr[5] === 1 ? 'sharks' : gArr[5] === 0 ? 'candies' : 'flowers',
+          themeMode:
+            gArr[5] === 1
+              ? 'sharks'
+              : gArr[5] === 0
+              ? 'candies'
+              : gArr[5] === 3
+              ? 'worms'
+              : 'flowers',
         },
         activeSceneIdx: gArr[6] ?? 0,
         scenes,
@@ -1650,7 +1833,7 @@
         }
 
         const builtSynths = [];
-        for (let sIdx = 0; sIdx < 3; sIdx++) {
+        for (let sIdx = 0; sIdx < 4; sIdx++) {
           const fbSyn = fallbackScenes[scIdx].synths[sIdx];
           const rs = Array.isArray(rawSc.synths) ? rawSc.synths[sIdx] : null;
           if (!rs || typeof rs !== 'object') {
@@ -1704,6 +1887,31 @@
             filterType,
             octaveShift,
             echoSend: clampNum(rs.echoSend, 0, 0.85, fbSyn.echoSend),
+            envAttack: clampNum(rs.envAttack, 0.002, 0.5, fbSyn.envAttack),
+            envDecay: clampNum(rs.envDecay, 0.02, 0.9, fbSyn.envDecay),
+            envSustain: clampNum(rs.envSustain, 0, 1.0, fbSyn.envSustain),
+            envRelease: clampNum(rs.envRelease, 0.02, 1.2, fbSyn.envRelease),
+            envGate: clampNum(rs.envGate, 0.03, 1.2, fbSyn.envGate),
+            lfoWave: ['sine', 'triangle', 'sawtooth', 'square'].includes(rs.lfoWave)
+              ? rs.lfoWave
+              : fbSyn.lfoWave,
+            lfoRate: clampNum(rs.lfoRate, 0.1, 16.0, fbSyn.lfoRate),
+            lfoPhase: clampNum(rs.lfoPhase, 0, 345, fbSyn.lfoPhase),
+            lfoDepth: clampNum(rs.lfoDepth, 0, 1.0, fbSyn.lfoDepth),
+            lfoTargets:
+              rs.lfoTargets && typeof rs.lfoTargets === 'object'
+                ? {
+                    filter: Boolean(rs.lfoTargets.filter),
+                    volume: Boolean(rs.lfoTargets.volume),
+                    pitch: Boolean(rs.lfoTargets.pitch),
+                    echo: Boolean(rs.lfoTargets.echo),
+                    attack: Boolean(rs.lfoTargets.attack),
+                    decay: Boolean(rs.lfoTargets.decay),
+                    sustain: Boolean(rs.lfoTargets.sustain),
+                    release: Boolean(rs.lfoTargets.release),
+                    gate: Boolean(rs.lfoTargets.gate),
+                  }
+                : { ...fbSyn.lfoTargets },
             spawnMode: validModes.has(rs.spawnMode) ? rs.spawnMode : fbSyn.spawnMode,
             rhythmPresetKey: RHYTHM_PRESETS[rs.rhythmPresetKey]
               ? rs.rhythmPresetKey
@@ -1811,7 +2019,8 @@
       if (
         g.themeMode === 'candies' ||
         g.themeMode === 'sharks' ||
-        g.themeMode === 'flowers'
+        g.themeMode === 'flowers' ||
+        g.themeMode === 'worms'
       ) {
         this.config.themeMode = g.themeMode;
       }
@@ -2767,6 +2976,162 @@
       this.spawnAquariumBubbles(x, y, 3);
     }
 
+    initWormSoilBackdrop() {
+      this.wormSoilBgCanvas = document.createElement('canvas');
+      this.wormSoilBgCanvas.width = GARDEN_W;
+      this.wormSoilBgCanvas.height = GARDEN_H;
+      const wCtx = this.wormSoilBgCanvas.getContext('2d');
+      wCtx.imageSmoothingEnabled = false;
+
+      // 1) Céu entardecer rosado-pastel aconchegante acima da grama (y = 0..14)
+      const duskSky = ['#241215', '#33191d', '#452227', '#592d32'];
+      for (let y = 0; y < 15; y++) {
+        const pos = (y / 14) * (duskSky.length - 1);
+        const idx = Math.floor(pos);
+        const frac = pos - idx;
+        for (let x = 0; x < GARDEN_W; x++) {
+          const bayer = (BAYER_4X4[y & 3][x & 3] + 0.5) / 16;
+          const cIdx = Math.min(duskSky.length - 1, idx + (frac > bayer ? 1 : 0));
+          wCtx.fillStyle = duskSky[cIdx];
+          wCtx.fillRect(x, y, 1, 1);
+        }
+      }
+
+      // 2) Corte transversal de terra rica em camadas com túneis sutis (y = 15..55)
+      const soilLayers = ['#5c3424', '#4a291c', '#3d2016', '#301810', '#24110b'];
+      for (let y = 15; y < GARDEN_H; y++) {
+        const wave = Math.sin(y * 0.25) * 1.2;
+        const pos = ((y - 15) / (GARDEN_H - 16)) * (soilLayers.length - 1);
+        const idx = Math.floor(pos);
+        const frac = pos - idx;
+
+        for (let x = 0; x < GARDEN_W; x++) {
+          const bayer = (BAYER_4X4[y & 3][(x + Math.round(wave)) & 3] + 0.5) / 16;
+          let cIdx = Math.min(soilLayers.length - 1, idx + (frac > bayer ? 1 : 0));
+
+          // Galeria/túnel sinuoso suave na terra onde as minhocas adoram passear
+          const tunnelA = Math.abs(y - (28 + Math.sin(x * 0.055) * 4.5));
+          const tunnelB = Math.abs(y - (42 + Math.cos(x * 0.042 + 1.4) * 3.8));
+          if (tunnelA < 2.2 || tunnelB < 2.0) {
+            cIdx = Math.min(soilLayers.length - 1, cIdx + 1);
+          }
+
+          wCtx.fillStyle = soilLayers[cIdx];
+          wCtx.fillRect(x, y, 1, 1);
+        }
+      }
+
+      // 3) Graminha fofa na superfície + raízes fininhas descendo na terra
+      for (let x = 0; x < GARDEN_W; x++) {
+        const surfY = 14 + ((x * 5 + 2) % 3 === 0 ? 0 : 1);
+        const bladeH = (x * 7) % 4 === 0 ? 3 : 2;
+        wCtx.fillStyle = (x & 1) === 0 ? '#46b868' : '#2f8c4c';
+        wCtx.fillRect(x, surfY - bladeH + 1, 1, bladeH);
+        wCtx.fillStyle = '#6e3f2c';
+        wCtx.fillRect(x, surfY + 1, 1, 1);
+
+        // Raízes delicadas a cada alguns pixels
+        if ((x + 5) % 23 === 0) {
+          const rLen = 4 + (x % 5);
+          let rx = x;
+          for (let r = 0; r < rLen; r++) {
+            wCtx.fillStyle = r < 2 ? '#8c583a' : '#694029';
+            wCtx.fillRect(rx, 16 + r, 1, 1);
+            if (r % 2 === 1) rx += x % 2 === 0 ? 1 : -1;
+          }
+        }
+      }
+
+      // 4) Pedrinhas enterradas e 2 mini-cogumelos vermelhinhos na superfície!
+      const pebbles = [
+        [28, 24], [64, 36], [102, 48], [144, 23], [182, 39], [224, 31], [242, 47],
+      ];
+      pebbles.forEach(([px, py]) => {
+        wCtx.fillStyle = '#8c7670';
+        wCtx.fillRect(px, py, 2, 1);
+        wCtx.fillStyle = '#baa59e';
+        wCtx.fillRect(px, py, 1, 1);
+      });
+
+      const drawMushroom = (mx, my) => {
+        wCtx.fillStyle = '#fff0e6';
+        wCtx.fillRect(mx, my - 2, 2, 2);
+        wCtx.fillStyle = '#e85d68';
+        wCtx.fillRect(mx - 1, my - 4, 4, 2);
+        wCtx.fillRect(mx, my - 5, 2, 1);
+        wCtx.fillStyle = '#ffffff';
+        wCtx.fillRect(mx - 1, my - 4, 1, 1);
+        wCtx.fillRect(mx + 1, my - 5, 1, 1);
+      };
+      drawMushroom(38, 14);
+      drawMushroom(214, 14);
+
+      this.wormFireflies = [];
+      for (let i = 0; i < 10; i++) {
+        this.wormFireflies.push({
+          x: 12 + ((i * 27 + 9) % (GARDEN_W - 24)),
+          y: 3 + ((i * 7 + 2) % 8),
+          phase: i * 1.4,
+          color: i % 2 === 0 ? '#ffe0a3' : '#ffb8c2',
+        });
+      }
+    }
+
+    spawnSoilCrumbs(x, y, count = 3) {
+      const colors = ['#8c563c', '#6e3f2b', '#b57b5e', '#d9a384'];
+      for (let i = 0; i < count; i++) {
+        if (this.soilCrumbs.length >= MAX_HABITAT_PARTICLES) {
+          this.soilCrumbs.shift();
+        }
+        const ang = -Math.PI * (0.15 + Math.random() * 0.7);
+        const spd = 6 + Math.random() * 11;
+        this.soilCrumbs.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 3,
+          life: 0,
+          maxLife: 0.35 + Math.random() * 0.3,
+          color: colors[Math.floor(Math.random() * colors.length)],
+        });
+      }
+    }
+
+    spawnWormInSoil(palette, template, accented = false) {
+      const living = this.soilWorms.filter((w) => w.state === 'living');
+
+      while (living.length >= this.config.maxHabitatItems && living.length > 0) {
+        const oldest = living.shift();
+        oldest.state = 'fading';
+        oldest.fadeAge = 0;
+        this.spawnSoilCrumbs(oldest.x, oldest.y + 2, 3);
+      }
+
+      const x = 16 + Math.random() * (GARDEN_W - 32);
+      // Algumas rastejam pertinho da grama (y ~ 15..18) e outras nos túneis subterrâneos (y ~ 22..48)!
+      const onSurface = Math.random() < 0.28;
+      const y = onSurface ? 14 + Math.random() * 3 : 21 + Math.random() * 27;
+      const facingRight = Math.random() < 0.5;
+      const speed = (accented ? 10.5 : 6.8) + Math.random() * 6.5;
+
+      this.soilWorms.push({
+        x,
+        y,
+        facingRight,
+        speed,
+        palette,
+        template,
+        age: 0,
+        state: 'living',
+        fadeAge: 0,
+        fadeDuration: 0.65,
+        crawlPhase: Math.random() * TWO_PI,
+        crawlSpeed: 5.5 + Math.random() * 2.8,
+        crumbTimer: 0.7 + Math.random() * 1.6,
+      });
+      this.spawnSoilCrumbs(x, y + 2, 3);
+    }
+
     spawnAquariumBubbles(x, y, count = 2) {
       for (let i = 0; i < count; i++) {
         if (this.aquariumBubbles.length >= MAX_HABITAT_PARTICLES) {
@@ -2806,6 +3171,14 @@
         oldest.state = 'fading';
         oldest.fadeAge = 0;
         this.spawnCandySparkles(oldest.x, oldest.y, oldest.palette, 3);
+      }
+
+      const livingWorms = this.soilWorms.filter((w) => w.state === 'living');
+      while (livingWorms.length > maxLim) {
+        const oldest = livingWorms.shift();
+        oldest.state = 'fading';
+        oldest.fadeAge = 0;
+        this.spawnSoilCrumbs(oldest.x, oldest.y + 2, 3);
       }
     }
 
@@ -2918,10 +3291,77 @@
         }
       }
       this.aquariumBubbles.length = wBubbles;
+
+      let wWorms = 0;
+      for (let i = 0; i < this.soilWorms.length; i++) {
+        const wm = this.soilWorms[i];
+        wm.age += dt;
+        if (wm.state === 'fading') {
+          wm.fadeAge += dt;
+          if (wm.fadeAge >= wm.fadeDuration) continue;
+        }
+
+        // Movimento sanfoninha realista: estica mais rápido na fase positiva da onda!
+        const pulse = 0.45 + 0.85 * Math.max(0, Math.sin(this.elapsedTime * wm.crawlSpeed + wm.crawlPhase));
+        wm.x += (wm.facingRight ? 1 : -1) * wm.speed * pulse * dt;
+        if (wm.x >= GARDEN_W - 11) {
+          wm.x = GARDEN_W - 11;
+          wm.facingRight = false;
+        } else if (wm.x <= 11) {
+          wm.x = 11;
+          wm.facingRight = true;
+        }
+
+        wm.crumbTimer -= dt;
+        if (wm.crumbTimer <= 0 && this.soilCrumbs.length < MAX_HABITAT_PARTICLES) {
+          wm.crumbTimer = 1.4 + Math.random() * 2.2;
+          const tailX = wm.x + (wm.facingRight ? -5 : 5);
+          this.spawnSoilCrumbs(tailX, wm.y + 2, 1);
+        }
+
+        this.soilWorms[wWorms++] = wm;
+      }
+      this.soilWorms.length = wWorms;
+
+      let wCrumbs = 0;
+      for (let i = 0; i < this.soilCrumbs.length; i++) {
+        const cr = this.soilCrumbs[i];
+        cr.life += dt;
+        if (cr.life < cr.maxLife) {
+          cr.x += cr.vx * dt;
+          cr.y += cr.vy * dt;
+          cr.vy += 38 * dt;
+          this.soilCrumbs[wCrumbs++] = cr;
+        }
+      }
+      this.soilCrumbs.length = wCrumbs;
     }
 
     renderHabitat() {
       const gCtx = this.gardenCtx;
+
+      if (this.config.themeMode === 'worms') {
+        gCtx.drawImage(this.wormSoilBgCanvas, 0, 0);
+
+        for (let i = 0; i < this.wormFireflies.length; i++) {
+          const ff = this.wormFireflies[i];
+          if (Math.sin(this.elapsedTime * 2.2 + ff.phase) > -0.1) {
+            gCtx.fillStyle = ff.color;
+            gCtx.fillRect(ff.x, ff.y, 1, 1);
+          }
+        }
+
+        for (let i = 0; i < this.soilWorms.length; i++) {
+          drawSoilWorm(gCtx, this.soilWorms[i], this.elapsedTime);
+        }
+
+        for (let i = 0; i < this.soilCrumbs.length; i++) {
+          const cr = this.soilCrumbs[i];
+          gCtx.fillStyle = cr.color;
+          gCtx.fillRect(Math.round(cr.x), Math.round(cr.y), 1, 1);
+        }
+        return;
+      }
 
       if (this.config.themeMode === 'candies') {
         gCtx.drawImage(this.candyJarBgCanvas, 0, 0);
@@ -4095,15 +4535,20 @@
       const mode = this.config.themeMode;
       const isShark = mode === 'sharks';
       const isCandy = mode === 'candies';
+      const isWorm = mode === 'worms';
       const palettes = isCandy
         ? CANDY_PALETTES
         : isShark
         ? SHARK_PALETTES
+        : isWorm
+        ? WORM_PALETTES
         : FLOWER_PALETTES;
       const templates = isCandy
         ? CANDY_TEMPLATES
         : isShark
         ? SHARK_TEMPLATES
+        : isWorm
+        ? WORM_TEMPLATES
         : FLOWER_TEMPLATES;
 
       const paletteIndex =
@@ -4112,7 +4557,7 @@
       const templateIndex = Math.floor(Math.random() * templates.length);
       const template = templates[templateIndex];
       const isChord = Boolean(target.isChord);
-      const flipX = isShark || isCandy ? Math.random() < 0.5 : false;
+      const flipX = isShark || isCandy || isWorm ? Math.random() < 0.5 : false;
 
       const displayTag = isChord ? `${target.noteLabel}◆` : target.noteLabel;
 
@@ -4122,7 +4567,7 @@
       }
 
       this.flowers.push({
-        kind: isCandy ? 'candy' : isShark ? 'shark' : 'flower',
+        kind: isCandy ? 'candy' : isShark ? 'shark' : isWorm ? 'worm' : 'flower',
         flipX,
         x: Math.round(target.x),
         y: Math.round(target.y),
@@ -4142,6 +4587,8 @@
         this.dropCandyInJar(palette, template, isChord || target.isRoot);
       } else if (isShark) {
         this.spawnSharkInAquarium(palette, template, isChord || target.isRoot);
+      } else if (isWorm) {
+        this.spawnWormInSoil(palette, template, isChord || target.isRoot);
       } else {
         this.plantFlowerInGarden(palette, template, isChord || target.isRoot);
       }
@@ -4877,14 +5324,27 @@
         const progress = f.age / f.duration;
         const isShark = f.kind === 'shark';
         const isCandy = f.kind === 'candy';
+        const isWorm = f.kind === 'worm';
 
         if (f.age < 0.11) {
           const pingT = f.age / 0.11;
           const ringRadius = Math.round(3 + pingT * 8);
-          const pingRingCol = isShark ? '#8cf0ff' : isCandy ? '#fff099' : '#ffd6f0';
+          const pingRingCol = isShark
+            ? '#8cf0ff'
+            : isCandy
+            ? '#fff099'
+            : isWorm
+            ? '#ffc4c4'
+            : '#ffd6f0';
           drawPixelCircle(ctx, f.x, f.y, ringRadius, pingRingCol, 1);
 
-          ctx.fillStyle = isShark ? '#38ccff' : isCandy ? '#ff85d0' : '#ff66c4';
+          ctx.fillStyle = isShark
+            ? '#38ccff'
+            : isCandy
+            ? '#ff85d0'
+            : isWorm
+            ? '#f08080'
+            : '#ff66c4';
           ctx.fillRect(f.x - 2, f.y - 2, 5, 5);
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(f.x - 1, f.y - 1, 3, 3);
@@ -4894,7 +5354,13 @@
         if (f.age < 0.28) {
           const ringT = (f.age - 0.11) / 0.17;
           const r2 = Math.round(9 + ringT * 6);
-          const r2Col = isShark ? '#2a6b99' : isCandy ? '#b83d8e' : '#992673';
+          const r2Col = isShark
+            ? '#2a6b99'
+            : isCandy
+            ? '#b83d8e'
+            : isWorm
+            ? '#9e474f'
+            : '#992673';
           drawPixelCircle(ctx, f.x, f.y, r2, r2Col, 2);
         }
 
@@ -4903,6 +5369,8 @@
             ? CANDY_POP_SPRITE
             : isShark
             ? FIN_SPRITE
+            : isWorm
+            ? WORM_PEEK_SPRITE
             : BUD_SPRITE;
           drawPixelSprite(ctx, stageSprite, f.palette, f.x, f.y, 1, 1, f.flipX);
         } else {
@@ -4913,11 +5381,12 @@
           }
 
           const bobY = Math.round(Math.sin(f.age * 6.5 + f.bobPhase) * 0.9);
-          const swimX = isShark
-            ? Math.round((f.flipX ? -1 : 1) * (f.age - 0.23) * 4.2)
-            : 0;
+          const swimX =
+            isShark || isWorm
+              ? Math.round((f.flipX ? -1 : 1) * (f.age - 0.23) * (isWorm ? 3.2 : 4.2))
+              : 0;
           const riseY =
-            !isShark && progress > fadeStart
+            !isShark && !isWorm && progress > fadeStart
               ? -Math.round(((progress - fadeStart) / (1 - fadeStart)) * 3)
               : 0;
 
@@ -5070,6 +5539,8 @@
           gardenTitle.textContent = 'POTE DE BALINHAS';
         } else if (mode === 'sharks') {
           gardenTitle.textContent = 'AQUÁRIO DOS TUBARÕEZINHOS';
+        } else if (mode === 'worms') {
+          gardenTitle.textContent = 'CANTINHO DAS MINHOCAS';
         } else {
           gardenTitle.textContent = 'JARDIM DAS FLORZINHAS';
         }
@@ -5553,6 +6024,63 @@
         inputEcho.value = String(syn.echoSend);
         valEcho.textContent = `${Math.round((syn.echoSend / 0.85) * 100)}%`;
       }
+
+      document.querySelectorAll('.synth-subtab-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.synthSubtab === this.activeSynthSubTab);
+      });
+      const effectsSubPanel = document.getElementById('synth-subtab-effects');
+      const envelopeSubPanel = document.getElementById('synth-subtab-envelope');
+      const lfoSubPanel = document.getElementById('synth-subtab-lfo');
+      if (effectsSubPanel) {
+        effectsSubPanel.classList.toggle('is-hidden', this.activeSynthSubTab !== 'effects');
+      }
+      if (envelopeSubPanel) {
+        envelopeSubPanel.classList.toggle('is-hidden', this.activeSynthSubTab !== 'envelope');
+      }
+      if (lfoSubPanel) {
+        lfoSubPanel.classList.toggle('is-hidden', this.activeSynthSubTab !== 'lfo');
+      }
+
+      document.querySelectorAll('.lfo-wave-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.lfoWave === (syn.lfoWave || 'sine'));
+      });
+      const inLfoRate = document.getElementById('input-lfo-rate');
+      const valLfoRate = document.getElementById('val-lfo-rate');
+      if (inLfoRate) inLfoRate.value = String(syn.lfoRate ?? 2.0);
+      if (valLfoRate) valLfoRate.textContent = `${(syn.lfoRate ?? 2.0).toFixed(1)} Hz`;
+
+      const inLfoPhase = document.getElementById('input-lfo-phase');
+      const valLfoPhase = document.getElementById('val-lfo-phase');
+      if (inLfoPhase) inLfoPhase.value = String(syn.lfoPhase ?? 0);
+      if (valLfoPhase) valLfoPhase.textContent = `${Math.round(syn.lfoPhase ?? 0)}°`;
+
+      const inLfoDepth = document.getElementById('input-lfo-depth');
+      const valLfoDepth = document.getElementById('val-lfo-depth');
+      if (inLfoDepth) inLfoDepth.value = String(Math.round((syn.lfoDepth ?? 0) * 100));
+      if (valLfoDepth) valLfoDepth.textContent = `${Math.round((syn.lfoDepth ?? 0) * 100)}%`;
+
+      const lfoTargets = syn.lfoTargets || {};
+      document.querySelectorAll('.lfo-target-btn').forEach((btn) => {
+        const tgt = btn.dataset.lfoTarget;
+        btn.classList.toggle('active', Boolean(lfoTargets[tgt]));
+      });
+
+      const envPairs = [
+        ['input-env-attack', 'val-env-attack', syn.envAttack ?? 0.003, 'ms'],
+        ['input-env-decay', 'val-env-decay', syn.envDecay ?? 0.25, 'ms'],
+        ['input-env-sustain', 'val-env-sustain', syn.envSustain ?? 1.0, '%'],
+        ['input-env-release', 'val-env-release', syn.envRelease ?? 0.40, 'ms'],
+        ['input-env-gate', 'val-env-gate', syn.envGate ?? 0.50, 'ms'],
+      ];
+      envPairs.forEach(([inId, valId, v, unit]) => {
+        const inp = document.getElementById(inId);
+        const badge = document.getElementById(valId);
+        if (inp) inp.value = String(v);
+        if (badge) {
+          badge.textContent =
+            unit === '%' ? `${Math.round(v * 100)}%` : `${Math.round(v * 1000)} ms`;
+        }
+      });
 
       document.querySelectorAll('.mode-tab').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.mode === syn.spawnMode);
@@ -6373,6 +6901,97 @@
         valEcho.textContent = `${Math.round((syn.echoSend / 0.85) * 100)}%`;
       });
 
+      // Sub-abas internas do Synth (Efeitos | Envelope | LFO)
+      document.querySelectorAll('.synth-subtab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.synthSubtab;
+          const nextTab =
+            tab === 'envelope' ? 'envelope' : tab === 'lfo' ? 'lfo' : 'effects';
+          if (nextTab === this.activeSynthSubTab) return;
+          this.activeSynthSubTab = nextTab;
+          this.syncActiveSynthUI();
+          this.audio.playUiClick(true);
+        });
+      });
+
+      const bindEnvSlider = (inputId, valId, propName, unit) => {
+        const inp = document.getElementById(inputId);
+        const badge = document.getElementById(valId);
+        if (!inp) return;
+        inp.addEventListener('input', (e) => {
+          const syn = this.getActiveSynth();
+          const v = parseFloat(e.target.value);
+          syn[propName] = v;
+          if (badge) {
+            badge.textContent =
+              unit === '%' ? `${Math.round(v * 100)}%` : `${Math.round(v * 1000)} ms`;
+          }
+        });
+      };
+      bindEnvSlider('input-env-attack', 'val-env-attack', 'envAttack', 'ms');
+      bindEnvSlider('input-env-decay', 'val-env-decay', 'envDecay', 'ms');
+      bindEnvSlider('input-env-sustain', 'val-env-sustain', 'envSustain', '%');
+      bindEnvSlider('input-env-release', 'val-env-release', 'envRelease', 'ms');
+      bindEnvSlider('input-env-gate', 'val-env-gate', 'envGate', 'ms');
+
+      // Controles do LFO (Onda, Frequência, Translação/Fase, Intensidade e Matriz de Destinos)
+      document.querySelectorAll('.lfo-wave-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const syn = this.getActiveSynth();
+          syn.lfoWave = btn.dataset.lfoWave || 'sine';
+          this.audio.syncSynthLfo(this.activeSynthIdx, syn);
+          this.syncActiveSynthUI();
+          this.audio.playUiClick(true);
+        });
+      });
+
+      const inLfoRate = document.getElementById('input-lfo-rate');
+      const valLfoRate = document.getElementById('val-lfo-rate');
+      if (inLfoRate) {
+        inLfoRate.addEventListener('input', (e) => {
+          const syn = this.getActiveSynth();
+          syn.lfoRate = parseFloat(e.target.value);
+          if (valLfoRate) valLfoRate.textContent = `${syn.lfoRate.toFixed(1)} Hz`;
+          this.audio.syncSynthLfo(this.activeSynthIdx, syn);
+        });
+      }
+
+      const inLfoPhase = document.getElementById('input-lfo-phase');
+      const valLfoPhase = document.getElementById('val-lfo-phase');
+      if (inLfoPhase) {
+        inLfoPhase.addEventListener('input', (e) => {
+          const syn = this.getActiveSynth();
+          syn.lfoPhase = parseInt(e.target.value, 10) || 0;
+          if (valLfoPhase) valLfoPhase.textContent = `${syn.lfoPhase}°`;
+          this.audio.syncSynthLfo(this.activeSynthIdx, syn);
+        });
+      }
+
+      const inLfoDepth = document.getElementById('input-lfo-depth');
+      const valLfoDepth = document.getElementById('val-lfo-depth');
+      if (inLfoDepth) {
+        inLfoDepth.addEventListener('input', (e) => {
+          const syn = this.getActiveSynth();
+          syn.lfoDepth = (parseFloat(e.target.value) || 0) / 100;
+          if (valLfoDepth) valLfoDepth.textContent = `${Math.round(syn.lfoDepth * 100)}%`;
+          this.audio.syncSynthLfo(this.activeSynthIdx, syn);
+        });
+      }
+
+      document.querySelectorAll('.lfo-target-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const syn = this.getActiveSynth();
+          const tgt = btn.dataset.lfoTarget;
+          if (!syn.lfoTargets) {
+            syn.lfoTargets = { filter: true, volume: false, pitch: false, echo: false };
+          }
+          syn.lfoTargets[tgt] = !syn.lfoTargets[tgt];
+          this.audio.syncSynthLfo(this.activeSynthIdx, syn);
+          this.syncActiveSynthUI();
+          this.audio.playUiClick(syn.lfoTargets[tgt]);
+        });
+      });
+
       document.querySelectorAll('.mode-tab').forEach((tab) => {
         tab.addEventListener('click', () => {
           const editSc = this.getEditScene();
@@ -6738,6 +7357,12 @@
             if (c.state === 'living') {
               c.state = 'fading';
               c.fadeAge = 0;
+            }
+          });
+          this.soilWorms.forEach((w) => {
+            if (w.state === 'living') {
+              w.state = 'fading';
+              w.fadeAge = 0;
             }
           });
         } else if (this.queuedSceneIdx === this.editingSceneIdx) {

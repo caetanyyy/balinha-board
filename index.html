@@ -22,7 +22,7 @@
     href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261231b" />
+  <link rel="stylesheet" href="style.css?v=20261231i" />
 </head>
 <body data-theme="flowers">
   <main class="console-shell">
@@ -125,7 +125,7 @@
     <div class="console-body">
       <!-- Coluna Esquerda: Seletor Balinhas/Flores/Tubarões + Pote/Jardim/Aquário + Radar CRT -->
       <section class="radar-viewport-panel" aria-label="Habitat e Visor do Radar">
-        <div class="theme-switcher" role="group" aria-label="Escolher entre Balinhas, Flores e Tubarões">
+        <div class="theme-switcher" role="group" aria-label="Escolher entre Balinhas, Flores, Tubarões e Minhocas">
           <button type="button" class="theme-switch-btn" data-theme="candies">
             🍬 BALINHAS
           </button>
@@ -134,6 +134,9 @@
           </button>
           <button type="button" class="theme-switch-btn" data-theme="sharks">
             🦈 TUBARÕES
+          </button>
+          <button type="button" class="theme-switch-btn" data-theme="worms">
+            🪱 MINHOCAS
           </button>
         </div>
 
@@ -277,9 +280,9 @@
           </div>
         </section>
 
-        <!-- 2. AS 3 ABINHAS DE SYNTH + CONTROLES INDIVIDUAIS DE TIMBRE, RITMO E POSIÇÃO -->
+        <!-- 2. AS 4 ABINHAS DE SYNTH + CONTROLES INDIVIDUAIS DE TIMBRE, RITMO E POSIÇÃO -->
         <section class="retro-card synth-multi-card">
-          <div class="synth-tabs-bar" role="tablist" aria-label="Abas dos 3 Synths">
+          <div class="synth-tabs-bar" role="tablist" aria-label="Abas dos 4 Synths">
             <div class="synth-tab-item synth-c0 is-selected" data-synth="0">
               <button type="button" class="synth-tab-select" data-synth-select="0">
                 <span class="synth-color-dot dot-0"></span> SYNTH 1
@@ -306,6 +309,15 @@
                 OFF
               </button>
             </div>
+
+            <div class="synth-tab-item synth-c3 is-disabled" data-synth="3">
+              <button type="button" class="synth-tab-select" data-synth-select="3">
+                <span class="synth-color-dot dot-3"></span> SYNTH 4
+              </button>
+              <button type="button" class="synth-tab-power" data-synth-power="3" title="Ligar/Desligar Synth 4">
+                OFF
+              </button>
+            </div>
           </div>
 
           <!-- Painel Individual do Synth Selecionado -->
@@ -321,7 +333,7 @@
                 type="button"
                 id="btn-synth-clear"
                 class="retro-btn action-plum synth-clear-btn"
-                title="Clique: limpa os passos deste Synth | Botão direito: limpa os 3 Synths"
+                title="Clique: limpa os passos deste Synth | Botão direito: limpa os 4 Synths"
               >
                 LIMPAR
               </button>
@@ -338,9 +350,24 @@
                   <button type="button" class="size-pill synth-oct-btn" data-oct-shift="2" title="2 oitavas acima da oitava inicial global">+2</button>
                 </div>
               </div>
+            </div>
 
-              <div class="synth-extra-group">
-                <span class="synth-extra-label">FILTRO:</span>
+            <!-- Sub-abas do Synth: Efeitos | Envelope | LFO -->
+            <div class="synth-subtabs-bar" role="tablist" aria-label="Alternar entre Efeitos, Envelope ADSR e LFO">
+              <button type="button" class="synth-subtab-btn active" data-synth-subtab="effects">
+                EFEITOS
+              </button>
+              <button type="button" class="synth-subtab-btn" data-synth-subtab="envelope">
+                ENVELOPE
+              </button>
+              <button type="button" class="synth-subtab-btn" data-synth-subtab="lfo">
+                LFO
+              </button>
+            </div>
+
+            <div id="synth-subtab-effects" class="synth-subtab-panel">
+              <div class="effects-filter-mode-bar">
+                <span class="synth-extra-label">TIPO DE FILTRO:</span>
                 <div class="size-pills" role="group" aria-label="Tipo de filtro deste Synth">
                   <button
                     type="button"
@@ -360,55 +387,218 @@
                   </button>
                 </div>
               </div>
+
+              <div class="synth-macros-trio">
+                <div class="control-group compact macro-slider-group">
+                  <div class="label-row">
+                    <label for="input-synth-vol">VOLUME</label>
+                    <span class="val-badge" id="val-synth-vol">90%</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-synth-vol"
+                    class="touch-friendly-slider"
+                    min="0.00"
+                    max="1.20"
+                    step="0.05"
+                    value="0.90"
+                  />
+                </div>
+
+                <div class="control-group compact macro-slider-group">
+                  <div class="label-row">
+                    <label for="input-cutoff" id="label-cutoff">FILTRO</label>
+                    <span class="val-badge" id="val-cutoff">100%</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-cutoff"
+                    class="touch-friendly-slider"
+                    min="0.30"
+                    max="2.20"
+                    step="0.05"
+                    value="1.00"
+                  />
+                </div>
+
+                <div class="control-group compact macro-slider-group">
+                  <div class="label-row">
+                    <label for="input-echo">ECO</label>
+                    <span class="val-badge" id="val-echo">35%</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-echo"
+                    class="touch-friendly-slider"
+                    min="0.00"
+                    max="0.85"
+                    step="0.02"
+                    value="0.30"
+                  />
+                </div>
+              </div>
             </div>
 
-            <div class="synth-macros-trio">
-              <div class="control-group compact macro-slider-group">
-                <div class="label-row">
-                  <label for="input-synth-vol">VOLUME</label>
-                  <span class="val-badge" id="val-synth-vol">90%</span>
+            <div id="synth-subtab-envelope" class="synth-subtab-panel is-hidden">
+              <div class="synth-adsr-grid">
+                <div class="control-group compact macro-slider-group">
+                  <div class="label-row">
+                    <label for="input-env-attack">ATTACK</label>
+                    <span class="val-badge" id="val-env-attack">3 ms</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-env-attack"
+                    class="touch-friendly-slider"
+                    min="0.002"
+                    max="0.500"
+                    step="0.005"
+                    value="0.003"
+                  />
                 </div>
-                <input
-                  type="range"
-                  id="input-synth-vol"
-                  class="touch-friendly-slider"
-                  min="0.00"
-                  max="1.20"
-                  step="0.05"
-                  value="0.90"
-                />
+
+                <div class="control-group compact macro-slider-group">
+                  <div class="label-row">
+                    <label for="input-env-decay">DECAY</label>
+                    <span class="val-badge" id="val-env-decay">250 ms</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-env-decay"
+                    class="touch-friendly-slider"
+                    min="0.020"
+                    max="0.900"
+                    step="0.010"
+                    value="0.250"
+                  />
+                </div>
+
+                <div class="control-group compact macro-slider-group">
+                  <div class="label-row">
+                    <label for="input-env-sustain">SUSTAIN</label>
+                    <span class="val-badge" id="val-env-sustain">100%</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-env-sustain"
+                    class="touch-friendly-slider"
+                    min="0.00"
+                    max="1.00"
+                    step="0.05"
+                    value="1.00"
+                  />
+                </div>
+
+                <div class="control-group compact macro-slider-group">
+                  <div class="label-row">
+                    <label for="input-env-release">RELEASE</label>
+                    <span class="val-badge" id="val-env-release">400 ms</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-env-release"
+                    class="touch-friendly-slider"
+                    min="0.020"
+                    max="1.200"
+                    step="0.010"
+                    value="0.400"
+                  />
+                </div>
+
+                <div class="control-group compact macro-slider-group adsr-gate-cell">
+                  <div class="label-row">
+                    <label for="input-env-gate">GATE (DURAÇÃO DA NOTA)</label>
+                    <span class="val-badge" id="val-env-gate">500 ms</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-env-gate"
+                    class="touch-friendly-slider"
+                    min="0.030"
+                    max="1.200"
+                    step="0.010"
+                    value="0.500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div id="synth-subtab-lfo" class="synth-subtab-panel is-hidden">
+              <div class="lfo-top-bar">
+                <span class="synth-extra-label">ONDA:</span>
+                <div class="size-pills lfo-wave-pills" role="group" aria-label="Tipo de onda do LFO">
+                  <button type="button" class="size-pill lfo-wave-btn active" data-lfo-wave="sine" title="Senoidal (suave)">SINE</button>
+                  <button type="button" class="size-pill lfo-wave-btn" data-lfo-wave="triangle" title="Triangular (linear)">TRI</button>
+                  <button type="button" class="size-pill lfo-wave-btn" data-lfo-wave="sawtooth" title="Dente de Serra (rampa)">SAW</button>
+                  <button type="button" class="size-pill lfo-wave-btn" data-lfo-wave="square" title="Quadrada (pulso)">SQR</button>
+                </div>
               </div>
 
-              <div class="control-group compact macro-slider-group">
-                <div class="label-row">
-                  <label for="input-cutoff" id="label-cutoff">FILTRO</label>
-                  <span class="val-badge" id="val-cutoff">100%</span>
+              <div class="synth-adsr-grid">
+                <div class="control-group compact macro-slider-group">
+                  <div class="label-row">
+                    <label for="input-lfo-rate">FREQUÊNCIA</label>
+                    <span class="val-badge" id="val-lfo-rate">2.0 Hz</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-lfo-rate"
+                    class="touch-friendly-slider"
+                    min="0.1"
+                    max="16.0"
+                    step="0.1"
+                    value="2.0"
+                  />
                 </div>
-                <input
-                  type="range"
-                  id="input-cutoff"
-                  class="touch-friendly-slider"
-                  min="0.30"
-                  max="2.20"
-                  step="0.05"
-                  value="1.00"
-                />
+
+                <div class="control-group compact macro-slider-group">
+                  <div class="label-row">
+                    <label for="input-lfo-phase">TRANSLAÇÃO (FASE)</label>
+                    <span class="val-badge" id="val-lfo-phase">0°</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-lfo-phase"
+                    class="touch-friendly-slider"
+                    min="0"
+                    max="345"
+                    step="15"
+                    value="0"
+                  />
+                </div>
+
+                <div class="control-group compact macro-slider-group adsr-gate-cell">
+                  <div class="label-row">
+                    <label for="input-lfo-depth">INTENSIDADE (DEPTH)</label>
+                    <span class="val-badge" id="val-lfo-depth">0%</span>
+                  </div>
+                  <input
+                    type="range"
+                    id="input-lfo-depth"
+                    class="touch-friendly-slider"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value="0"
+                  />
+                </div>
               </div>
 
-              <div class="control-group compact macro-slider-group">
-                <div class="label-row">
-                  <label for="input-echo">ECO</label>
-                  <span class="val-badge" id="val-echo">35%</span>
+              <div class="lfo-matrix-box">
+                <span class="synth-extra-label">MATRIZ — APLICAR LFO EM:</span>
+                <div class="lfo-matrix-grid" role="group" aria-label="Matriz de destinos de áudio do LFO">
+                  <button type="button" class="lfo-target-btn active" data-lfo-target="filter">FILTRO</button>
+                  <button type="button" class="lfo-target-btn" data-lfo-target="volume">VOLUME</button>
+                  <button type="button" class="lfo-target-btn" data-lfo-target="pitch">PITCH</button>
+                  <button type="button" class="lfo-target-btn" data-lfo-target="echo">ECO</button>
                 </div>
-                <input
-                  type="range"
-                  id="input-echo"
-                  class="touch-friendly-slider"
-                  min="0.00"
-                  max="0.85"
-                  step="0.02"
-                  value="0.30"
-                />
+                <div class="lfo-matrix-grid lfo-matrix-env-grid" role="group" aria-label="Matriz de destinos de envelope do LFO">
+                  <button type="button" class="lfo-target-btn" data-lfo-target="attack">ATTACK</button>
+                  <button type="button" class="lfo-target-btn" data-lfo-target="decay">DECAY</button>
+                  <button type="button" class="lfo-target-btn" data-lfo-target="sustain">SUSTAIN</button>
+                  <button type="button" class="lfo-target-btn" data-lfo-target="release">RELEASE</button>
+                  <button type="button" class="lfo-target-btn" data-lfo-target="gate">GATE</button>
+                </div>
               </div>
             </div>
 
@@ -834,8 +1024,8 @@
     </div>
   </main>
 
-  <script defer src="sprites.js?v=20261231b"></script>
-  <script defer src="audio.js?v=20261231b"></script>
-  <script defer src="radar.js?v=20261231b"></script>
+  <script defer src="sprites.js?v=20261231i"></script>
+  <script defer src="audio.js?v=20261231i"></script>
+  <script defer src="radar.js?v=20261231i"></script>
 </body>
 </html>

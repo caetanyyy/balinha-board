@@ -255,6 +255,87 @@
     },
   ];
 
+  // Paletas 16-bit em tons rosados/vermelhos pastéis e terrosos para as Minhoquinhas
+  NS.WORM_PALETTES = [
+    {
+      name: 'Minhoca Morango Pastel',
+      O: '#42141c',
+      P1: '#bf4b5e',
+      P2: '#f08090',
+      P3: '#ffd1d8',
+      C1: '#d49b7e',
+      C2: '#ffe4cf',
+      L1: '#267846',
+      L2: '#ff6b8b',
+    },
+    {
+      name: 'Minhoca Terracota Fofa',
+      O: '#401914',
+      P1: '#bd5546',
+      P2: '#eb8878',
+      P3: '#ffd6cc',
+      C1: '#cf9e76',
+      C2: '#ffebd4',
+      L1: '#2d8048',
+      L2: '#ff7a7a',
+    },
+    {
+      name: 'Minhoquinha Framboesa',
+      O: '#3d1224',
+      P1: '#b54369',
+      P2: '#e8799e',
+      P3: '#ffcce0',
+      C1: '#c98ca3',
+      C2: '#ffebf3',
+      L1: '#247a52',
+      L2: '#ff6699',
+    },
+    {
+      name: 'Minhoca Maçã Suave',
+      O: '#421515',
+      P1: '#c44949',
+      P2: '#f07d7d',
+      P3: '#ffcccc',
+      C1: '#d9a679',
+      C2: '#ffefd6',
+      L1: '#2b8544',
+      L2: '#ff6666',
+    },
+    {
+      name: 'Minhoquinha Pêssego',
+      O: '#421e14',
+      P1: '#c7664c',
+      P2: '#f59b82',
+      P3: '#ffe0d4',
+      C1: '#d98c99',
+      C2: '#ffd9e0',
+      L1: '#2b824c',
+      L2: '#ff7b8b',
+    },
+    {
+      name: 'Minhoca Ameixa Doce',
+      O: '#361329',
+      P1: '#9c4875',
+      P2: '#d47da9',
+      P3: '#f7d2e4',
+      C1: '#cfa188',
+      C2: '#ffeadb',
+      L1: '#267a56',
+      L2: '#ff80ab',
+    },
+    {
+      name: 'Minhoquinha Melancia',
+      O: '#3d141b',
+      P1: '#c2465a',
+      P2: '#f2798d',
+      P3: '#ffd1d9',
+      C1: '#2d8a53',
+      C2: '#9ef0bc',
+      L1: '#247846',
+      L2: '#ff5c7a',
+    },
+  ];
+
   // Estágio 1 das Flores: Brotinho nascendo (9x9)
   NS.BUD_SPRITE = [
     '....O....',
@@ -478,6 +559,75 @@
     ],
   ];
 
+  // Estágio 1 das Minhocas no radar: cabecinha saindo do montinho de terra (9x9)
+  NS.WORM_PEEK_SPRITE = [
+    '....OO...',
+    '...O32O..',
+    '...O2EWO.',
+    '..O122BO.',
+    '..O1CC1O.',
+    '.OO1221OO',
+    'OccOOOOcc',
+    'cCcOOOOcC',
+    '.........',
+  ];
+
+  // 4 Modelos de Minhoquinhas 16-Bit (16x10, olhando para a direita por padrão)
+  NS.WORM_TEMPLATES = [
+    // 0: Minhoquinha Clássica Sorridente c/ anelzinho claro (clitelo)
+    [
+      '................',
+      '...........OOO..',
+      '..........O332O.',
+      '....OOOO..O2EW2O',
+      '...O33CCOO222B2O',
+      '.OO22CcC221222O.',
+      'O3211OccO11OOO..',
+      'O11OO.OO.OO.....',
+      '.OO.............',
+      '................',
+    ],
+    // 1: Minhoquinha Jardineira (com brotinho verde na cabeça!)
+    [
+      '..........gG.Gg.',
+      '...........gGg..',
+      '...........OOO..',
+      '....OOOO..O332O.',
+      '...O3223OO22EW2O',
+      '.OO21CCc22122B2O',
+      'O321OOccO11222O.',
+      'O11O..OO..OOOO..',
+      '.OO.............',
+      '................',
+    ],
+    // 2: Minhoquinha Anelada Listradinha
+    [
+      '................',
+      '...........OOO..',
+      '..........O332O.',
+      '...OOOOO..O2EW2O',
+      '..O3C2C3OO222B2O',
+      '.O21c2c1221222O.',
+      'O31O.O.OO11OOO..',
+      'O1O......OO.....',
+      '.O..............',
+      '................',
+    ],
+    // 3: Minhoquinha de Boina / Cogumelinho Fofo
+    [
+      '..........OOOO..',
+      '.........O2W2WO.',
+      '.........OCCCCO.',
+      '....OOOO..O332O.',
+      '...O3322OO22EW2O',
+      '.OO221CC22122B2O',
+      'O321OOccO11222O.',
+      'O11O..OO..OOOO..',
+      '.OO.............',
+      '................',
+    ],
+  ];
+
   function mapTokenToColor(token, palette) {
     switch (token) {
       case 'O': return palette.O;
@@ -511,6 +661,7 @@
 
   const spriteCanvasCache = new Map();
   const sharkPoseCache = new Map();
+  const wormPoseCache = new Map();
 
   function getCachedSpriteCanvas(matrix, palette, flipX, scale) {
     const key = `${getObjUid(matrix)}_${getObjUid(palette)}_${flipX ? 1 : 0}_${scale}`;
@@ -772,6 +923,115 @@
           if (NS.BAYER_4X4[py & 3][px & 3] >= threshold) continue;
         }
 
+        const color = mapTokenToColor(ch, palette);
+        if (!color) continue;
+        ctx.fillStyle = color;
+        ctx.fillRect(px, py, 1, 1);
+      }
+    }
+  };
+
+  /**
+   * Cache de poses de rastejamento sanfoninha (-1, 0, +1) para cada Minhoquinha
+   */
+  function getCachedWormCanvas(template, palette, facingRight, crawlFrame) {
+    const key = `${getObjUid(template)}_${getObjUid(palette)}_${facingRight ? 1 : 0}_${crawlFrame}`;
+    let cached = wormPoseCache.get(key);
+    if (cached) return cached;
+
+    const rows = template.length;
+    const cols = template[0].length;
+    cached = document.createElement('canvas');
+    cached.width = cols;
+    cached.height = rows + 2;
+    const cCtx = cached.getContext('2d');
+    cCtx.imageSmoothingEnabled = false;
+
+    for (let r = 0; r < rows; r++) {
+      const rowStr = template[r];
+      for (let c = 0; c < cols; c++) {
+        const ch = rowStr[c];
+        if (ch === '.') continue;
+        const color = mapTokenToColor(ch, palette);
+        if (!color) continue;
+
+        const drawCol = facingRight ? c : cols - 1 - c;
+        let archY = 0;
+        if (crawlFrame !== 0) {
+          if (c >= 4 && c <= 9) {
+            archY = -crawlFrame; // arqueia o meio do corpinho
+          } else if (c <= 2) {
+            archY = crawlFrame > 0 ? 1 : 0; // apoia a pontinha da cauda
+          }
+        }
+        cCtx.fillStyle = color;
+        cCtx.fillRect(drawCol, r + 1 + archY, 1, 1);
+      }
+    }
+
+    wormPoseCache.set(key, cached);
+    return cached;
+  }
+
+  /**
+   * Desenha uma Minhoquinha rastejando na terra com movimento ondulante!
+   */
+  NS.drawSoilWorm = function (ctx, worm, timeSec) {
+    const {
+      x,
+      y,
+      facingRight,
+      palette,
+      template,
+      age,
+      state,
+      fadeAge,
+      fadeDuration,
+      crawlPhase,
+      crawlSpeed,
+    } = worm;
+
+    let visibility = 1;
+    if (state === 'fading') {
+      visibility = Math.max(0, 1 - fadeAge / fadeDuration);
+      if (visibility <= 0) return;
+    }
+
+    // No 1º instante ao brotar na terra, mostra a cabecinha saindo do montinho!
+    if (age < 0.2) {
+      NS.drawPixelSprite(ctx, NS.WORM_PEEK_SPRITE, palette, x, y, 1, visibility, !facingRight);
+      return;
+    }
+
+    const rows = template.length;
+    const cols = template[0].length;
+    const startX = Math.round(x - cols / 2);
+    const startY = Math.round(y - rows / 2);
+
+    const wave = Math.sin(timeSec * crawlSpeed + crawlPhase);
+    const crawlFrame = wave > 0.36 ? 1 : wave < -0.36 ? -1 : 0;
+
+    if (visibility >= 0.99) {
+      const cached = getCachedWormCanvas(template, palette, facingRight, crawlFrame);
+      ctx.drawImage(cached, startX, startY - 1);
+      return;
+    }
+
+    const threshold = visibility * 16;
+    for (let r = 0; r < rows; r++) {
+      const rowStr = template[r];
+      for (let c = 0; c < cols; c++) {
+        const ch = rowStr[c];
+        if (ch === '.') continue;
+        const drawCol = facingRight ? c : cols - 1 - c;
+        let archY = 0;
+        if (crawlFrame !== 0) {
+          if (c >= 4 && c <= 9) archY = -crawlFrame;
+          else if (c <= 2) archY = crawlFrame > 0 ? 1 : 0;
+        }
+        const px = startX + drawCol;
+        const py = startY + r + archY;
+        if (NS.BAYER_4X4[py & 3][px & 3] >= threshold) continue;
         const color = mapTokenToColor(ch, palette);
         if (!color) continue;
         ctx.fillStyle = color;

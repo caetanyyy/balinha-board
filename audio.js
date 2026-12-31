@@ -124,6 +124,13 @@
         { id: 'chip_pulse', name: 'Chiptune Pulse (NES/GB)', defaultEcho: 0.18 },
         { id: 'super_pluck', name: 'Pluck Koto / SNES', defaultEcho: 0.30 },
         { id: 'crystal_harp', name: 'Harpa Cristal', defaultEcho: 0.28 },
+        { id: 'gameboy_arp', name: 'Arpejo Game Boy (8-Bit)', defaultEcho: 0.24 },
+        { id: 'nes_triangle', name: 'Flauta / Baixo NES (Tri)', defaultEcho: 0.22 },
+        { id: 'coin_blip', name: 'Moeda / Power-Up (Arcade)', defaultEcho: 0.28 },
+        { id: 'snes_ocarina', name: 'Ocarina RPG (SNES)', defaultEcho: 0.42 },
+        { id: 'kawaii_meow', name: 'Toy Synth Kawaii (Miau)', defaultEcho: 0.32 },
+        { id: 'kalimba_toy', name: 'Kalimba / Toy Piano Doce', defaultEcho: 0.36 },
+        { id: 'gba_chiptune', name: 'Lead GBA / Mega Drive FM', defaultEcho: 0.26 },
       ],
     },
   ];
@@ -178,7 +185,7 @@
 
       this.enabled = true;
       this.currentBeatHz = 2.0;
-      this.lastBassFreqBySynth = [110, 110, 110];
+      this.lastBassFreqBySynth = [110, 110, 110, 110];
 
       this.drumEnabled = true;
       this.drumKit = '909';
@@ -193,6 +200,7 @@
       this.maxVoices = this.isMobile ? 12 : 24;
       this.activeVoices = [];
       this.activeDrumSources = [];
+      this.synthLfos = [null, null, null, null];
       this.bakedDrums = {};
       this.bakingKits = new Set();
 
@@ -1141,14 +1149,20 @@
           return 0.96;
         case 'music_box':
         case 'crystal_harp':
+        case 'snes_ocarina':
+        case 'kalimba_toy':
           return 0.78;
         case 'reese_bass':
         case 'fm_bell':
         case 'kawaii_whistle':
+        case 'kawaii_meow':
+        case 'nes_triangle':
           return 0.68;
         case 'analog_brass':
         case 'sub_808':
         case 'hoover_rave':
+        case 'gameboy_arp':
+        case 'gba_chiptune':
           return 0.62;
         case 'house_piano_chord':
         case 'house_piano_riff':
@@ -1165,6 +1179,7 @@
         case 'clavinet_funk':
         case 'sub_pluck':
         case 'donk_bass':
+        case 'coin_blip':
           return 0.46;
         default:
           return 0.38;
@@ -1266,12 +1281,181 @@
       return best;
     }
 
+    _buildPhaseShiftedLfoWave(waveType, phaseDeg) {
+      if (!this.ctx || typeof this.ctx.createPeriodicWave !== 'function') return null;
+      const phi = ((Number(phaseDeg) || 0) * Math.PI) / 180;
+      const maxH = 12;
+      const real = new Float32Array(maxH + 1);
+      const imag = new Float32Array(maxH + 1);
+
+      for (let n = 1; n <= maxH; n++) {
+        let bn = 0;
+        if (waveType === 'sine') {
+          if (n === 1) bn = 1.0;
+        } else if (waveType === 'triangle') {
+          if (n % 2 === 1) {
+            const sign = ((n - 1) / 2) % 2 === 0 ? 1 : -1;
+            bn = (sign * 0.81057) / (n * n);
+          }
+        } else if (waveType === 'sawtooth') {
+          bn = ((n % 2 === 1 ? 1 : -1) * 0.63662) / n;
+        } else if (waveType === 'square') {
+          if (n % 2 === 1) {
+            bn = 1.27324 / n;
+          }
+        } else if (n === 1) {
+          bn = 1.0;
+        }
+        if (bn !== 0) {
+          real[n] = bn * Math.sin(n * phi);
+          imag[n] = bn * Math.cos(n * phi);
+        }
+      }
+      return this.ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+    }
+
+    syncSynthLfo(sIdx, synthPatch) {
+      if (!this.ctx || sIdx < 0 || sIdx > 3 || !synthPatch) return null;
+      const depth = Math.max(0, Math.min(1, Number(synthPatch.lfoDepth) || 0));
+      let lfo = this.synthLfos[sIdx];
+
+      if (!lfo && depth <= 0.005) {
+        return null;
+      }
+
+      const now = this.ctx.currentTime;
+      if (!lfo) {
+        const osc = this.ctx.createOscillator();
+        const filterDepth = this.ctx.createGain();
+        const volDepth = this.ctx.createGain();
+        const pitchDepth = this.ctx.createGain();
+        const echoDepth = this.ctx.createGain();
+
+        osc.connect(filterDepth);
+        osc.connect(volDepth);
+        osc.connect(pitchDepth);
+        osc.connect(echoDepth);
+        osc.start(now);
+
+        lfo = {
+          osc,
+          filterDepth,
+          volDepth,
+          pitchDepth,
+          echoDepth,
+          waveKey: '',
+        };
+        this.synthLfos[sIdx] = lfo;
+      }
+
+      const rate = Math.max(0.1, Math.min(16.0, Number(synthPatch.lfoRate) || 2.0));
+      const wave = synthPatch.lfoWave || 'sine';
+      const phase = Math.max(0, Math.min(360, Number(synthPatch.lfoPhase) || 0));
+      const targets = synthPatch.lfoTargets || {};
+
+      lfo.osc.frequency.setTargetAtTime(rate, now, 0.015);
+      const nextWaveKey = `${wave}_${phase}`;
+      if (lfo.waveKey !== nextWaveKey) {
+        lfo.waveKey = nextWaveKey;
+        const pWave = this._buildPhaseShiftedLfoWave(wave, phase);
+        if (pWave) {
+          lfo.osc.setPeriodicWave(pWave);
+        } else {
+          lfo.osc.type = wave;
+        }
+      }
+
+      const volBase = Math.max(0.1, Number(synthPatch.volume) || 0.85);
+      lfo.filterDepth.gain.setTargetAtTime(
+        targets.filter ? depth * 1800 : 0,
+        now,
+        0.015
+      );
+      lfo.volDepth.gain.setTargetAtTime(
+        targets.volume ? depth * volBase * 0.48 : 0,
+        now,
+        0.015
+      );
+      lfo.pitchDepth.gain.setTargetAtTime(
+        targets.pitch ? depth * 120 : 0,
+        now,
+        0.015
+      );
+      lfo.echoDepth.gain.setTargetAtTime(
+        targets.echo ? depth * 0.55 : 0,
+        now,
+        0.015
+      );
+      return lfo;
+    }
+
+    _evaluateLfoValue(synthPatch, timeSec) {
+      const rate = Math.max(0.1, Math.min(16.0, Number(synthPatch && synthPatch.lfoRate) || 2.0));
+      const phaseDeg = Math.max(0, Math.min(360, Number(synthPatch && synthPatch.lfoPhase) || 0));
+      const wave = (synthPatch && synthPatch.lfoWave) || 'sine';
+      const cyc = (timeSec * rate + phaseDeg / 360) % 1;
+      const t = cyc < 0 ? cyc + 1 : cyc;
+
+      if (wave === 'triangle') {
+        return t < 0.25 ? t * 4 : t < 0.75 ? 2 - t * 4 : (t - 1) * 4;
+      }
+      if (wave === 'sawtooth') {
+        return 2 * t - 1;
+      }
+      if (wave === 'square') {
+        return t < 0.5 ? 1 : -1;
+      }
+      return Math.sin(t * Math.PI * 2);
+    }
+
+    _scheduleAdsrGain(gainParam, peakLevel, now, envParams) {
+      const targetVol = Math.max(0, peakLevel);
+      if (!envParams || targetVol <= 0.0001) {
+        gainParam.setValueAtTime(targetVol, now);
+        return;
+      }
+      const atk = Math.max(0.002, Math.min(0.6, envParams.attack ?? 0.003));
+      const dec = Math.max(0.015, Math.min(1.0, envParams.decay ?? 0.25));
+      const sus = Math.max(0, Math.min(1.0, envParams.sustain ?? 1.0));
+      const rel = Math.max(0.015, Math.min(1.5, envParams.release ?? 0.40));
+      const gate = Math.max(0.02, Math.min(1.5, envParams.gate ?? 0.50));
+      const susGain = Math.max(0.0001, targetVol * sus);
+
+      if (atk <= 0.004) {
+        gainParam.setValueAtTime(targetVol, now);
+      } else {
+        gainParam.setValueAtTime(0.0001, now);
+        gainParam.linearRampToValueAtTime(targetVol, now + atk);
+      }
+
+      if (gate > atk) {
+        gainParam.setTargetAtTime(susGain, now + atk, Math.max(0.008, dec / 3.2));
+      }
+
+      gainParam.setTargetAtTime(0.0001, now + gate, Math.max(0.008, rel / 3.5));
+    }
+
     _cleanupVoiceEntry(voiceEntry) {
       if (!voiceEntry || voiceEntry.cleaned) return;
       voiceEntry.cleaned = true;
       const idx = this.activeVoices.indexOf(voiceEntry);
       if (idx !== -1) this.activeVoices.splice(idx, 1);
       try {
+        if (voiceEntry.lfoDisconnects) {
+          for (let i = 0; i < voiceEntry.lfoDisconnects.length; i++) {
+            const [gNode, param] = voiceEntry.lfoDisconnects[i];
+            try {
+              gNode.disconnect(param);
+            } catch (_) {}
+          }
+        }
+        if (voiceEntry.lfoNodesToFree) {
+          for (let i = 0; i < voiceEntry.lfoNodesToFree.length; i++) {
+            try {
+              voiceEntry.lfoNodesToFree[i].disconnect();
+            } catch (_) {}
+          }
+        }
         if (voiceEntry.postFilter) voiceEntry.postFilter.disconnect();
         voiceEntry.vGain.disconnect();
         if (voiceEntry.send) voiceEntry.send.disconnect();
@@ -1287,7 +1471,11 @@
       startTime = null,
       filterType = 'lowpass',
       cutMod = 1.0,
-      manualCleanup = false
+      manualCleanup = false,
+      envParams = null,
+      lfoState = null,
+      lfoTargets = null,
+      pitchNodes = null
     ) {
       if (this._bakingEchoOut) {
         this._bakingEchoOut.echoMult = voiceEchoMult;
@@ -1318,6 +1506,7 @@
       }
 
       let postFilter = null;
+      const lfoWantsFilter = Boolean(lfoState && lfoTargets && lfoTargets.filter);
       if (filterType === 'highpass') {
         postFilter = this.ctx.createBiquadFilter();
         postFilter.type = 'highpass';
@@ -1325,17 +1514,17 @@
         const norm = Math.max(0, Math.min(1, (cutMod - 0.3) / 1.9));
         const hpFreq = Math.min(4200, 40 * Math.pow(95, Math.pow(norm, 0.82)));
         postFilter.frequency.setValueAtTime(hpFreq, now);
-      } else if (cutMod < 0.98) {
+      } else if (cutMod < 0.98 || lfoWantsFilter) {
         postFilter = this.ctx.createBiquadFilter();
         postFilter.type = 'lowpass';
         postFilter.Q.setValueAtTime(1.6, now);
         const normLp = Math.max(0, Math.min(1, (cutMod - 0.3) / 0.68));
-        const lpFreq = 180 * Math.pow(62, normLp);
+        const lpFreq = cutMod >= 0.98 ? 4200 : 180 * Math.pow(62, normLp);
         postFilter.frequency.setValueAtTime(lpFreq, now);
       }
 
       const vGain = this.ctx.createGain();
-      vGain.gain.setValueAtTime(Math.max(0, patchVolume), now);
+      this._scheduleAdsrGain(vGain.gain, Math.max(0, patchVolume), now, envParams);
       if (postFilter) {
         node.connect(postFilter);
         postFilter.connect(vGain);
@@ -1346,14 +1535,46 @@
 
       let send = null;
       const totalEcho = patchEchoSend * voiceEchoMult;
-      if (this.delayInput && totalEcho > 0.005 && patchVolume > 0.005) {
+      const lfoWantsEcho = Boolean(lfoState && lfoTargets && lfoTargets.echo);
+      if (this.delayInput && (totalEcho > 0.005 || lfoWantsEcho) && patchVolume > 0.005) {
         send = this.ctx.createGain();
         send.gain.setValueAtTime(Math.min(1.2, totalEcho), now);
         vGain.connect(send);
         send.connect(this.delayInput);
       }
 
-      const voiceEntry = { vGain, send, postFilter, cleaned: false };
+      const lfoDisconnects = [];
+      if (lfoState && lfoTargets) {
+        if (lfoTargets.filter && postFilter) {
+          lfoState.filterDepth.connect(postFilter.frequency);
+          lfoDisconnects.push([lfoState.filterDepth, postFilter.frequency]);
+        }
+        if (lfoTargets.volume) {
+          lfoState.volDepth.connect(vGain.gain);
+          lfoDisconnects.push([lfoState.volDepth, vGain.gain]);
+        }
+        if (lfoTargets.echo && send) {
+          lfoState.echoDepth.connect(send.gain);
+          lfoDisconnects.push([lfoState.echoDepth, send.gain]);
+        }
+        if (lfoTargets.pitch && Array.isArray(pitchNodes)) {
+          for (let i = 0; i < pitchNodes.length; i++) {
+            const pNode = pitchNodes[i];
+            if (pNode && pNode.detune) {
+              lfoState.pitchDepth.connect(pNode.detune);
+              lfoDisconnects.push([lfoState.pitchDepth, pNode.detune]);
+            }
+          }
+        }
+      }
+
+      const voiceEntry = {
+        vGain,
+        send,
+        postFilter,
+        lfoDisconnects,
+        cleaned: false,
+      };
       this.activeVoices.push(voiceEntry);
 
       if (!manualCleanup) {
@@ -1538,6 +1759,56 @@
         triad = [freq, freq * 1.1892 * openMult, freq * 1.4983 * openMult];
       }
 
+      const envParams = {
+        attack: Math.max(0.002, Math.min(0.5, Number(synthPatch && synthPatch.envAttack) || 0.003)),
+        decay: Math.max(0.02, Math.min(0.9, Number(synthPatch && synthPatch.envDecay) || 0.25)),
+        sustain: Math.max(
+          0,
+          Math.min(
+            1,
+            synthPatch && synthPatch.envSustain !== undefined
+              ? Number(synthPatch.envSustain)
+              : 1.0
+          )
+        ),
+        release: Math.max(0.02, Math.min(1.2, Number(synthPatch && synthPatch.envRelease) || 0.4)),
+        gate: Math.max(0.03, Math.min(1.2, Number(synthPatch && synthPatch.envGate) || 0.5)),
+      };
+      const envTotalDur = Math.max(0.05, envParams.gate + envParams.release * 1.15 + 0.05);
+
+      const lfoTargets = (synthPatch && synthPatch.lfoTargets) || null;
+      const lfoDepth = Number(synthPatch && synthPatch.lfoDepth) || 0;
+      const lfoState =
+        lfoDepth > 0.005 ? this.syncSynthLfo(sIdx, synthPatch) : null;
+
+      if (
+        lfoDepth > 0.005 &&
+        lfoTargets &&
+        (lfoTargets.attack ||
+          lfoTargets.decay ||
+          lfoTargets.sustain ||
+          lfoTargets.release ||
+          lfoTargets.gate)
+      ) {
+        const lfoMod = this._evaluateLfoValue(synthPatch, baseNow) * lfoDepth;
+        if (lfoTargets.attack) {
+          envParams.attack = Math.max(0.002, Math.min(0.6, envParams.attack * (1 + lfoMod * 0.85)));
+        }
+        if (lfoTargets.decay) {
+          envParams.decay = Math.max(0.015, Math.min(1.0, envParams.decay * (1 + lfoMod * 0.85)));
+        }
+        if (lfoTargets.sustain) {
+          envParams.sustain = Math.max(0.0, Math.min(1.0, envParams.sustain + lfoMod * 0.45));
+        }
+        if (lfoTargets.release) {
+          envParams.release = Math.max(0.015, Math.min(1.5, envParams.release * (1 + lfoMod * 0.85)));
+        }
+        if (lfoTargets.gate) {
+          envParams.gate = Math.max(0.02, Math.min(1.5, envParams.gate * (1 + lfoMod * 0.85)));
+        }
+      }
+      const finalEnvTotalDur = Math.max(0.05, envParams.gate + envParams.release * 1.15 + 0.05);
+
       // Caminho rápido via Sample Baking (em High-Pass usa banco brilhante e filtra em tempo real!)
       const qCut = filterType === 'highpass' ? 1.25 : this._quantizeCutMod(cutMod);
       const engineCut = filterType === 'highpass' ? 1.25 : cutMod;
@@ -1557,11 +1828,15 @@
             volume,
             echoSend,
             bank.echoMult,
-            bank.dur / rate,
+            Math.min(bank.dur / rate, finalEnvTotalDur),
             baseNow,
             filterType,
             cutMod,
-            true
+            true,
+            envParams,
+            lfoState,
+            lfoTargets,
+            [src]
           );
           src.onended = () => {
             try {
@@ -1570,13 +1845,29 @@
             this._cleanupVoiceEntry(voiceEntry);
           };
           src.start(baseNow);
+          try {
+            src.stop(baseNow + finalEnvTotalDur);
+          } catch (_) {}
           return;
         }
 
         const chordBus = this.ctx.createGain();
         chordBus.gain.setValueAtTime(0.58, baseNow);
-        let maxTail = bank.dur;
+        let maxTail = Math.min(bank.dur, finalEnvTotalDur);
         let remainingVoices = triad.length;
+        const chordSources = [];
+        const chordVoiceRefs = triad.map((vf) => {
+          const clampedF = Math.max(24, Math.min(4200, vf));
+          const ref = this._pickNearestBakedSample(bank.samples, clampedF);
+          const rate = Math.max(0.25, Math.min(4.0, clampedF / ref.freq));
+          const src = this.ctx.createBufferSource();
+          src.buffer = ref.buffer;
+          src.playbackRate.setValueAtTime(rate, baseNow);
+          src.connect(chordBus);
+          chordSources.push(src);
+          return { src, rate };
+        });
+
         const voiceEntry = this._routeSynthVoice(
           chordBus,
           volume,
@@ -1586,17 +1877,14 @@
           baseNow,
           filterType,
           cutMod,
-          true
+          true,
+          envParams,
+          lfoState,
+          lfoTargets,
+          chordSources
         );
 
-        triad.forEach((vf, vIdx) => {
-          const clampedF = Math.max(24, Math.min(4200, vf));
-          const ref = this._pickNearestBakedSample(bank.samples, clampedF);
-          const rate = Math.max(0.25, Math.min(4.0, clampedF / ref.freq));
-          const src = this.ctx.createBufferSource();
-          src.buffer = ref.buffer;
-          src.playbackRate.setValueAtTime(rate, baseNow);
-          src.connect(chordBus);
+        chordVoiceRefs.forEach(({ src, rate }, vIdx) => {
           src.onended = () => {
             try {
               src.disconnect();
@@ -1609,7 +1897,11 @@
               this._cleanupVoiceEntry(voiceEntry);
             }
           };
-          src.start(baseNow + vIdx * 0.004);
+          const vStart = baseNow + vIdx * 0.004;
+          src.start(vStart);
+          try {
+            src.stop(vStart + finalEnvTotalDur);
+          } catch (_) {}
           const voiceTail = bank.dur / rate;
           if (voiceTail > maxTail) maxTail = voiceTail;
         });
@@ -1641,7 +1933,8 @@
           0,
           baseNow,
           filterType,
-          cutMod
+          cutMod,
+          envParams
         );
       } else {
         triad.forEach((vf, vIdx) => {
@@ -1657,7 +1950,8 @@
             vIdx * 0.004,
             baseNow,
             filterType,
-            cutMod
+            cutMod,
+            envParams
           );
         });
       }
@@ -1675,7 +1969,8 @@
       startOffsetSec = 0,
       explicitBaseTime = null,
       filterType = 'lowpass',
-      postCutMod = 1.0
+      postCutMod = 1.0,
+      envParams = null
     ) {
       const refNow =
         explicitBaseTime !== null ? explicitBaseTime : this.ctx.currentTime;
@@ -1690,7 +1985,9 @@
           approxDur,
           now,
           filterType,
-          postCutMod
+          postCutMod,
+          false,
+          envParams
         );
       };
 
@@ -2859,6 +3156,258 @@
           tine.start(now);
           fundamental.stop(now + dur + 0.02);
           tine.stop(now + 0.06);
+          break;
+        }
+
+        case 'gameboy_arp': {
+          const osc = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          osc.type = 'square';
+          const arpMults = [1.0, 1.4983, 2.0, 1.4983, 1.0, 2.0, 1.4983, 1.0];
+          const stepSec = 0.048;
+          for (let i = 0; i < arpMults.length; i++) {
+            osc.frequency.setValueAtTime(
+              Math.min(7200, freq * arpMults[i]),
+              now + i * stepSec
+            );
+          }
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(Math.min(6800, freq * 6.5 * cutMod), now);
+
+          const dur = 0.48;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.14, now + 0.005);
+          env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          osc.connect(filter);
+          filter.connect(env);
+          connectOut(env, 0.62, dur);
+
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+          break;
+        }
+
+        case 'nes_triangle': {
+          const tri = this.ctx.createOscillator();
+          const sub = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          tri.type = 'triangle';
+          tri.frequency.setValueAtTime(freq, now);
+
+          sub.type = 'sine';
+          sub.frequency.setValueAtTime(freq * 2, now);
+          const subG = this.ctx.createGain();
+          subG.gain.setValueAtTime(0.16 * cutMod, now);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(Math.min(5400, freq * 4.5 * cutMod), now);
+
+          const dur = 0.56;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.24, now + 0.008);
+          env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          tri.connect(filter);
+          sub.connect(subG);
+          subG.connect(filter);
+          filter.connect(env);
+          connectOut(env, 0.55, dur);
+
+          tri.start(now);
+          sub.start(now);
+          tri.stop(now + dur + 0.02);
+          sub.stop(now + dur + 0.02);
+          break;
+        }
+
+        case 'coin_blip': {
+          const sq = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          sq.type = 'square';
+          sq.frequency.setValueAtTime(freq, now);
+          sq.frequency.setValueAtTime(Math.min(7200, freq * 1.4983), now + 0.052);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(Math.min(7600, freq * 7.2 * cutMod), now);
+
+          const dur = 0.36;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.14, now + 0.004);
+          env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+          sq.connect(filter);
+          filter.connect(env);
+          connectOut(env, 0.72, dur);
+
+          sq.start(now);
+          sq.stop(now + dur + 0.02);
+          break;
+        }
+
+        case 'snes_ocarina': {
+          const sine = this.ctx.createOscillator();
+          const tri = this.ctx.createOscillator();
+          const vib = this.ctx.createOscillator();
+          const vibG = this.ctx.createGain();
+          const filter = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          sine.type = 'sine';
+          sine.frequency.setValueAtTime(freq * 0.96, now);
+          sine.frequency.exponentialRampToValueAtTime(freq, now + 0.028);
+
+          tri.type = 'triangle';
+          tri.frequency.setValueAtTime(freq * 2, now);
+          const triG = this.ctx.createGain();
+          triG.gain.setValueAtTime(0.11 * cutMod, now);
+
+          vib.type = 'sine';
+          vib.frequency.setValueAtTime(5.4, now);
+          vibG.gain.setValueAtTime(0.001, now);
+          vibG.gain.linearRampToValueAtTime(freq * 0.012, now + 0.16);
+          vib.connect(vibG);
+          vibG.connect(sine.frequency);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(Math.min(4600, freq * 4.2 * cutMod), now);
+
+          const dur = 0.72;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.20, now + 0.032);
+          env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+          sine.connect(filter);
+          tri.connect(triG);
+          triG.connect(filter);
+          filter.connect(env);
+          this._triggerTransientClick(now, Math.min(4800, freq * 3.5), 2.2, 0.055, env);
+          connectOut(env, 1.05, dur);
+
+          sine.start(now);
+          tri.start(now);
+          vib.start(now);
+          const stopAt = now + dur + 0.02;
+          sine.stop(stopAt);
+          tri.stop(stopAt);
+          vib.stop(stopAt);
+          break;
+        }
+
+        case 'kawaii_meow': {
+          const saw = this.ctx.createOscillator();
+          const f1 = this.ctx.createBiquadFilter();
+          const f2 = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          saw.type = 'sawtooth';
+          saw.frequency.setValueAtTime(freq * 0.86, now);
+          saw.frequency.exponentialRampToValueAtTime(freq * 1.03, now + 0.065);
+          saw.frequency.exponentialRampToValueAtTime(freq, now + 0.18);
+
+          f1.type = 'bandpass';
+          f1.Q.setValueAtTime(4.0, now);
+          f1.frequency.setValueAtTime(Math.min(3400, 720 * cutMod), now);
+          f1.frequency.exponentialRampToValueAtTime(Math.min(4200, 1180 * cutMod), now + 0.11);
+
+          f2.type = 'bandpass';
+          f2.Q.setValueAtTime(4.5, now);
+          f2.frequency.setValueAtTime(Math.min(4600, 1450 * cutMod), now);
+          f2.frequency.exponentialRampToValueAtTime(Math.min(5400, 2150 * cutMod), now + 0.11);
+
+          const dur = 0.56;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.22, now + 0.018);
+          env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+          saw.connect(f1);
+          saw.connect(f2);
+          f1.connect(env);
+          f2.connect(env);
+          connectOut(env, 0.82, dur);
+
+          saw.start(now);
+          saw.stop(now + dur + 0.02);
+          break;
+        }
+
+        case 'kalimba_toy': {
+          const body = this.ctx.createOscillator();
+          const tine = this.ctx.createOscillator();
+          const tineEnv = this.ctx.createGain();
+          const clickLp = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          body.type = 'sine';
+          body.frequency.setValueAtTime(freq, now);
+
+          tine.type = 'triangle';
+          tine.frequency.setValueAtTime(Math.min(8200, freq * 3.98), now);
+          tineEnv.gain.setValueAtTime(0.11 * cutMod, now);
+          tineEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.055);
+
+          clickLp.type = 'lowpass';
+          clickLp.frequency.setValueAtTime(Math.min(6200, freq * 5.2 * cutMod), now);
+
+          const dur = 0.68;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.22, now + 0.004);
+          env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+          body.connect(clickLp);
+          tine.connect(tineEnv);
+          tineEnv.connect(clickLp);
+          clickLp.connect(env);
+          connectOut(env, 0.86, dur);
+
+          body.start(now);
+          tine.start(now);
+          body.stop(now + dur + 0.02);
+          tine.stop(now + 0.07);
+          break;
+        }
+
+        case 'gba_chiptune': {
+          const carrier = this.ctx.createOscillator();
+          const mod = this.ctx.createOscillator();
+          const modG = this.ctx.createGain();
+          const lp = this.ctx.createBiquadFilter();
+          const env = this.ctx.createGain();
+
+          carrier.type = 'square';
+          carrier.frequency.setValueAtTime(freq, now);
+
+          mod.type = 'sine';
+          mod.frequency.setValueAtTime(freq * 2.0, now);
+          modG.gain.setValueAtTime(freq * 2.6 * cutMod, now);
+          modG.gain.exponentialRampToValueAtTime(freq * 0.25, now + 0.14);
+
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(Math.min(7200, freq * 5.8 * cutMod), now);
+
+          const dur = 0.52;
+          env.gain.setValueAtTime(0.001, now);
+          env.gain.linearRampToValueAtTime(0.14, now + 0.006);
+          env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+          mod.connect(modG);
+          modG.connect(carrier.frequency);
+          carrier.connect(lp);
+          lp.connect(env);
+          connectOut(env, 0.65, dur);
+
+          mod.start(now);
+          carrier.start(now);
+          const stopAt = now + dur + 0.02;
+          mod.stop(stopAt);
+          carrier.stop(stopAt);
           break;
         }
 

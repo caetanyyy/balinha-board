@@ -1,17 +1,18 @@
-# 🍬🌸🦈 Balinha Board
+# 🌸🍬🦈🪱 Balinha Board
 
 ![HTML5 Canvas](https://img.shields.io/badge/HTML5-Canvas_2D_(Pixel_Buffer)-ff4da6?style=flat-square)
-![Web Audio API](https://img.shields.io/badge/Web_Audio_API-31_Synths_%2B_8_Drum_Kits-38ccff?style=flat-square)
+![Web Audio API](https://img.shields.io/badge/Web_Audio_API-38_Synths_%2B_8_Drum_Kits-38ccff?style=flat-square)
 ![Live Set](https://img.shields.io/badge/Live_Set-4_Presets_Bar--Synced-66ffaa?style=flat-square)
 ![Zero Dependencies](https://img.shields.io/badge/Depend%C3%AAncias-Zero_(Vanilla_JS)-ffe066?style=flat-square)
 ![License](https://img.shields.io/badge/Licen%C3%A7a-MIT-ffb3df?style=flat-square)
 
-**Balinha Board** é um radar naval musical retrô em estética **16-bit / 32-bit cor-de-rosa** combinado com uma **groovebox radial polifônica para Live Sets**, construído **100% em HTML5, CSS3 e JavaScript puro (Vanilla JS)** — sem frameworks, sem etapa de build e sem nenhum arquivo `.mp3`/`.wav` externo (todo som e toda arte pixelada são gerados matematicamente pelo código!).
+**Balinha Board** é um radar naval musical retrô em estética **16-bit / 32-bit** combinado com uma **groovebox radial polifônica para Live Sets**, construído **100% em HTML5, CSS3 e JavaScript puro (Vanilla JS)** — sem frameworks, sem etapa de build e sem nenhum arquivo `.mp3`/`.wav` externo (todo som e toda arte pixelada são gerados matematicamente pelo código!).
 
-À medida que a agulha radial gira pelo visor CRT do radar, cada alvo cruzado dispara notas ou acordes sintetizados na escala escolhida e ganha vida em um dos **3 mundos em pixel-art** acima do radar:
-- 🍬 **Pote de Balinhas (Padrão):** balinhas em pacotinhos fofos caem pela boca de um pote de vidro com reflexos translúcidos, quicam com brilhinhos de açúcar e se empilham lá dentro;
-- 🌸 **Jardim das Florzinhas:** alvos viram florzinhas 16-bit que brotam e balançam ao vento;
-- 🦈 **Aquário dos Tubarõezinhos:** alvos viram tubarõezinhos coloridos que nadam abanando a cauda e soltando bolhas.
+Ao abrir o aplicativo, um **banner de entrada** apresenta o projeto e desbloqueia o áudio automaticamente no toque de **`▶ ENTRAR`**. À medida que a agulha radial gira pelo visor CRT do radar, cada alvo cruzado dispara notas ou acordes sintetizados na escala escolhida e ganha vida em um dos **4 mundos em pixel-art** acima do radar (cada um com sua própria paleta completa de cores na interface):
+- 🌸 **Jardim das Florzinhas (Padrão):** paleta roxa/rosa retrô com florzinhas 16-bit que brotam e balançam ao vento;
+- 🍬 **Pote de Balinhas:** paleta pastel suave em torno de *Light Orange* (`#ffd580`) com balinhas em pacotinhos fofos que caem pela boca de um pote de vidro translúcido e se empilham lá dentro;
+- 🦈 **Aquário dos Tubarõezinhos:** paleta azul oceânica confortável com tubarõezinhos coloridos que nadam abanando a cauda e soltando bolhas;
+- 🪱 **Cantinho das Minhocas:** paleta vermelha/coral pastel confortável com minhoquinhas que brotam de montinhos e rastejam em movimento sanfoninha por um terrário de terra e túneis subterrâneos.
 
 ---
 
@@ -52,38 +53,41 @@ O projeto foi desenhado deliberadamente com **zero dependências JavaScript exte
 ## ✨ Funcionalidades Principais
 
 ### 🎛️ Live Set com 4 Presets Sincronizados & Persistência Completa
-- **4 Quadradinhos de Cena (`#1`, `#2`, `#3`, `#4`):** cada preset armazena de forma independente os **3 Synths completos** + a **Drum Machine completa** (totalizando até **12 pistas de synth + 4 baterias** por projeto).
+- **4 Quadradinhos de Cena (`#1`, `#2`, `#3`, `#4`):** cada preset armazena de forma independente os **4 Synths completos** + a **Drum Machine completa** (totalizando até **16 pistas de synth + 4 baterias** por projeto).
 - **Virada Sincronizada no Fim do Compasso:** ao clicar em outro quadradinho durante a reprodução:
   - Os controles da interface mudam na hora para você inspecionar ou editar o preset clicado;
-  - O preset atual (`● NO AR`) **continua tocando até a Drum Machine dele fechar o compasso atual** (`π`, `2π` ou `4π`), enquanto o novo pisca em **`⏳ NA FILA`**;
+  - O preset atual (`● NO AR`) **continua tocando até a Drum Machine dele fechar o compasso atual** (`½x`, `1x` ou `2x`), enquanto o novo pisca em **`⏳ NA FILA`**;
   - No exato tempo 1 do compasso seguinte, o novo preset entra cravado em fase (já pré-agendado pelo *lookahead*).
 - **Fluxo Rápido de `COPIAR PRESET`:** estando em um preset (ex.: `#1`), clique em **`COPIAR PRESET`** e depois clique no preset de origem (ex.: `#2`) para puxar todo o conteúdo do `#2` para dentro do `#1` sem sair dele.
-- **Deck Superior Unificado (Transporte + Gravação + Projeto):**
-  - Reúne em **1 faixa fina no PC** (e **2 faixas enxutas no celular**) os controles globais **`🔊 SOM`**, **`⏸ PAUSAR`**, **`↺ REINICIAR`** e **`⏺ REC`** ao lado de **`💾 SALVAR`**, **`📂 CARREGAR`**, **`🔗 LINK`**, **`🗑 ZERAR`** e **`↺ FÁBRICA`**.
-  - **Proteção contra esbarrões (2 toques):** `🗑 ZERAR` e `↺ FÁBRICA` armam uma confirmação (`⚠ ZERAR?` / `⚠ FÁBRICA?`) no 1º toque e só executam no 2º toque (desarmando sozinhos após `3,6s`).
-  - **`⏺ REC` (Gravador de Áudio Nativo):** pausa o som atual, limpa caudas de eco, pré-aquece os 4 presets, faz a contagem regressiva **`3... 2... 1...`** no tempo do BPM (sem gravar os bipes!), dispara a gravação limpa direto do barramento mestre a partir do `000° N` no Preset selecionado (com `Wake Lock` para a tela do celular não apagar) e, ao clicar em **`⏹`** (ou atingir **5 minutos**), abre a janela para **renomear o arquivo** e **escolher onde salvar** (`.m4a`/`.webm`/`.ogg`) tanto no PC quanto no celular;
-  - **`💾 SALVAR`:** abre a janela de salvamento para **renomear** o `.json` e **escolher a pasta** (`showSaveFilePicker` no PC, *Salvar em Arquivos* / folha de compartilhamento no iOS e Android, ou download direto);
-  - **`📂 CARREGAR` + Drag & Drop:** restaura qualquer `.json` salvo via seletor de arquivo ou soltando o arquivo na janela;
-  - **`🔗 LINK`:** compacta todo o Live Set em um token `v2` por dicionário (~55% mais curto) em `?s=...` (mantendo leitura de `#set=...` antigos) e copia sincronamente com feedback imediato no botão (`✓ COPIADO!`).
+- **Deck Superior em 2 Blocos Uniformes:**
+  - **Bloco 1 (Controle & Limpeza):** **`SOM`**, **`PAUSAR`**, **`REINICIAR`**, **`LIMPAR TUDO`** e **`FÁBRICA`** (com proteção em **2 toques** contra esbarrões em `LIMPAR TUDO` e `FÁBRICA`).
+  - **Bloco 2 (Estúdio & Projeto):** **`⏺ REC`**, **`SALVAR`**, **`CARREGAR`** e **`LINK`**.
+  - **`⏺ REC` (Gravador de Áudio Nativo):** pausa o som atual, limpa caudas de eco, pré-aquece os 4 presets, faz a contagem regressiva **`3... 2... 1...`** no tempo do BPM (sem gravar os bipes!), dispara a gravação limpa direto do barramento mestre a partir do início no Preset selecionado (com `Wake Lock` para a tela do celular não apagar) e, ao clicar em **`⏹`** (ou atingir **5 minutos**), abre a janela para **renomear o arquivo** e **escolher onde salvar** (`.m4a`/`.webm`/`.ogg`) tanto no PC quanto no celular;
+  - **`SALVAR`:** abre a janela de salvamento para **renomear** o `.json` e **escolher a pasta** (`showSaveFilePicker` no PC, *Salvar em Arquivos* / folha de compartilhamento no iOS e Android, ou download direto);
+  - **`CARREGAR` + Drag & Drop:** restaura qualquer `.json` salvo via seletor de arquivo ou soltando o arquivo na janela;
+  - **`LINK`:** compacta todo o Live Set em um token `v2` por dicionário (~55% mais curto) em `?s=...` (mantendo leitura de `#set=...` e conjuntos antigos de 3 synths) e copia sincronamente com feedback imediato no botão (`✓ COPIADO!`).
 
-### 🎹 3 Synths Simultâneos & 31 Timbres Sintetizados
-- **Controles Individuais por Synth (`SYNTH 1`, `SYNTH 2`, `SYNTH 3`):**
-  - Liga/Desliga (`ON`/`OFF`), **Volume**, **Eco Dub**, **Deslocamento de Oitava (`-2`, `-1`, `0`, `+1`, `+2`)** em relação à oitava inicial global e **Filtro Selecionável `LP (LOW)` / `HP (HIGH)`** com corte contínuo em tempo real.
-- **31 Timbres divididos em 4 famílias:**
+### 🎹 4 Synths Simultâneos, 38 Timbres, Envelope (ADSR + Gate) & LFO
+- **Controles Individuais por Synth (`SYNTH 1`, `SYNTH 2`, `SYNTH 3`, `SYNTH 4`):**
+  - Liga/Desliga (`ON`/`OFF`), **Deslocamento de Oitava (`-2..+2`)** em relação à oitava inicial global e 3 sub-abas organizadas:
+    - **`EFEITOS`:** seletor **`Low Pass` / `High Pass`** + sliders de **VOLUME**, **FILTRO** e **ECO**.
+    - **`ENVELOPE`:** sliders dedicados de **ATTACK**, **DECAY**, **SUSTAIN**, **RELEASE** e **GATE (Duração da Nota)** por Synth.
+    - **`LFO`:** 1 oscilador LFO nativo por Synth com **Onda (`SINE`, `TRI`, `SAW`, `SQR`)**, **Frequência (`0.1–16 Hz`)**, **Translação / Fase (`0°–345°`)**, **Intensidade (`0%–100%`)** e **Matriz de Destinos** para escolher aplicar o LFO em **`FILTRO`**, **`VOLUME`**, **`PITCH`**, **`ECO`**, **`ATTACK`**, **`DECAY`**, **`SUSTAIN`**, **`RELEASE`** e/ou **`GATE`**.
+- **38 Timbres divididos em 4 famílias:**
   - *House, Club & Rave (90s):* Piano House M1, Piano Italo, Órgão M1 / UKG, Rhodes Deep House, Clavinet Funky, Pizzicato Club 90s, SuperSaw Anthem, Hoover Rave (Alpha Juno), Sync Lead (Electro/Daft), Brass French House, Marimba / Steel Drum.
   - *Acid & Baixos Pesados:* Acid TB-303 (Saw), Acid 303 Hollow (Square), Donk Bass (UK Bassline FM), Moog Funk Bass, Sub Pluck (Deep/Afro House), Sub Bass 808, Reese Bass, Wobble Bass (LFO), Baixo FM Slap.
   - *Dub, Cordas & Pads Espaciais:* Dub Techno Stab, Pad de Dub Profundo, Strings 90s (Solina), Choir / Vox Pad (32-Bit Ahh), Pad Sideral 32-Bit.
-  - *Kawaii, Consoles 16-Bit & Cristais:* Whistle Kawaii (Glide), Caixinha de Música / Celesta, Sino FM 16-Bit, Chiptune Pulse (NES/GB), Pluck Koto / SNES, Harpa Cristal.
+  - *Kawaii, Consoles 16-Bit & Cristais:* Whistle Kawaii (Glide), Caixinha de Música / Celesta, Sino FM 16-Bit, Chiptune Pulse (NES/GB), Pluck Koto / SNES, Harpa Cristal, Arpejo Game Boy (8-Bit), Flauta / Baixo NES (Tri), Moeda / Power-Up (Arcade), Ocarina RPG (SNES), Toy Synth Kawaii (Miau), Kalimba / Toy Piano Doce, Lead GBA / Mega Drive FM.
 
 ### 🎼 BPM Híbrido, Escala Global, Notas Fixas por Passo, Acordes & Compassos Flexíveis
 - **Batidas por Minuto (`15` a `240 BPM` — Slider + Teclado):** ajuste contínuo em slider ampliado para telas touch ou digite o valor exato de BPM diretamente pelo teclado (ambos sincronizados na mesma faixa de `15` a `240 BPM`).
 - **Escala Global (`C1` até `C6`):** escolha a tônica (`C` a `B`), a escala (*Pentatônica Menor/Maior*, *Menor Natural*, *Maior*, *Dórica*, *Frígia*, *Lídia*, *Blues*, *Árabe*, *Hirajoshi*, *In Sen*, *Tons Inteiros*, *Maj7*, *Cromática* ou *Contínua Livre*), a **Oitava Inicial (`X1..X5`)** e quantas **Oitavas Acima (`+1..+5`, teto em `C6`)**. O centro do radar é sempre o grave e a borda o agudo.
 - **20 Presets no Seletor de Padrão Rítmico:**
   - **8 Melodias & Progressões Prontas (`★`):** já preenchem automaticamente as notas fixas e acordes nos passos (adaptando os graus para qualquer escala escolhida!);
-  - **12 Padrões Rítmicos (`AUTO`):** definem o ritmo e deixam as alturas a cargo da *Melodia das Batidas* (*Sorteio na Escala*, *Onda*, *Arpejo Subindo*, *Arpejo Descendo*).
+  - **12 Padrões Rítmicos (`AUTO`):** definem o ritmo e deixam as alturas a cargo do **Arpejo** (*Sorteio na Escala*, *Onda*, *Arpejo Subindo*, *Arpejo Descendo*).
 - **Edição Passo a Passo por Toques Sucessivos (Mobile & PC) + Pincel de Notas:**
   - **1º toque** no passo = **`● NOTA ÚNICA`** → **2º toque** = **`◆ ACORDE`** (tríade diatônica com *open voicing* automático abaixo de `C3`) → **3º toque** = **apaga** (além dos botões `● NOTA ÚNICA` / `◆ ACORDE` para plantar acordes já no 1º toque e atalho no botão direito no PC).
-- **Divisão (`4 | 8 | 16 | 32`) × Loop Angular (`π ½x | 2π 1x | 4π 2x`):** alterar o tamanho do loop não acelera nem espreme o compasso — ele reduz pela metade ou **adiciona novas linhas abaixo** mantendo a velocidade exata do pulso.
+- **Divisão (`4 | 8 | 16 | 32`) × Tamanho (`½x | 1x | 2x`):** alterar o tamanho do compasso não acelera nem espreme o pulso — ele reduz pela metade ou **adiciona novas linhas abaixo** mantendo a velocidade exata.
 
 ### 🥁 Drum Machine de 8 Máquinas, 14 Levadas e Mixer de 6 Canais
 - **8 Kits Sintetizados:** `Roland TR-909`, `Roland TR-808`, `Kawaii Candy / Toy Kit`, `LinnDrum / Synthwave 80s`, `Jungle / Amen Breakkit`, `Lo-Fi Vinyl / Chillhop`, `Baile Funk / Tamborzão` e `16-Bit Arcade (SNES)`.
@@ -99,9 +103,9 @@ O projeto é dividido em **5 arquivos principais**, compartilhando um único nam
 ```text
 radar/
 ├── index.html     # Estrutura semântica do console, barra I/O, visores Canvas e painéis
-├── style.css      # Visual retrô 16-bit cor-de-rosa, chanfros pixelados e layout responsivo
-├── sprites.js     # Paletas, matrizes pixel-art (balinhas, flores, tubarões) e cache offscreen
-├── audio.js       # Sintetizador Web Audio (31 timbres, 8 drum kits, baking offline, LP/HP, Dub Echo)
+├── style.css      # 4 paletas completas (Flores, Balinhas, Tubarões, Minhocas) e layout responsivo
+├── sprites.js     # Paletas, matrizes pixel-art (flores, balinhas, tubarões, minhocas) e cache GPU
+├── audio.js       # Sintetizador Web Audio (38 timbres, 8 drum kits, baking offline, ADSR, LFO, LP/HP, Echo)
 ├── radar.js       # Engine principal: loop 60Hz, LUTs do radar, Live Set, lookahead e persistência
 └── favicon.svg    # Ícone em pixel-art para a aba do navegador
 ```
