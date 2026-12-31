@@ -442,23 +442,83 @@
     return (255 << 24) | (b << 16) | (g << 8) | r;
   }
 
-  const PHOSPHOR_SHADES = [
-    hexToAbgr('#1a0615'),
-    hexToAbgr('#2e0b25'),
-    hexToAbgr('#521240'),
-    hexToAbgr('#871c66'),
-    hexToAbgr('#c72c91'),
-    hexToAbgr('#ff5cb8'),
-    hexToAbgr('#ffb3df'),
-  ];
+  function buildRadarThemePalette(cfg) {
+    return {
+      phosphor: cfg.phosphor.map(hexToAbgr),
+      outside: hexToAbgr(cfg.outside),
+      bezelDark: hexToAbgr(cfg.bezelDark),
+      bezelMid: hexToAbgr(cfg.bezelMid),
+      bezelLight: hexToAbgr(cfg.bezelLight),
+      grid: hexToAbgr(cfg.grid),
+      gridBright: hexToAbgr(cfg.gridBright),
+      gridLit: hexToAbgr(cfg.gridLit),
+      beamGlow: cfg.beamGlow,
+      beamCore: cfg.beamCore,
+      orbitDot: cfg.orbitDot,
+      cardinalTick: cfg.cardinalTick,
+      kickRing: cfg.kickRing,
+      hubBase: cfg.hubBase,
+      hubCenter: cfg.hubCenter,
+      metaTheme: cfg.metaTheme,
+    };
+  }
 
-  const COLOR_OUTSIDE = hexToAbgr('#11030d');
-  const COLOR_BEZEL_DARK = hexToAbgr('#3b0e2e');
-  const COLOR_BEZEL_MID = hexToAbgr('#7a1f5c');
-  const COLOR_BEZEL_LIGHT = hexToAbgr('#d95ca8');
-  const COLOR_GRID = hexToAbgr('#421134');
-  const COLOR_GRID_BRIGHT = hexToAbgr('#781f5c');
-  const COLOR_GRID_LIT = hexToAbgr('#ff8cd1');
+  const RADAR_THEME_PALETTES = {
+    candies: buildRadarThemePalette({
+      phosphor: ['#171005', '#291d09', '#4a3410', '#7a5619', '#b38024', '#ebb63b', '#ffebb0'],
+      outside: '#120d04',
+      bezelDark: '#38280d',
+      bezelMid: '#7a571c',
+      bezelLight: '#deac47',
+      grid: '#3d2c0f',
+      gridBright: '#73521b',
+      gridLit: '#ffd97d',
+      beamGlow: '#ebb63b',
+      beamCore: '#fffbe6',
+      orbitDot: '#f5d478',
+      cardinalTick: '#fae09e',
+      kickRing: '#ffcc5c',
+      hubBase: '#45300d',
+      hubCenter: '#ebb63b',
+      metaTheme: '#d9a336',
+    }),
+    flowers: buildRadarThemePalette({
+      phosphor: ['#1a0615', '#2e0b25', '#521240', '#871c66', '#c72c91', '#ff5cb8', '#ffb3df'],
+      outside: '#11030d',
+      bezelDark: '#3b0e2e',
+      bezelMid: '#7a1f5c',
+      bezelLight: '#d95ca8',
+      grid: '#421134',
+      gridBright: '#781f5c',
+      gridLit: '#ff8cd1',
+      beamGlow: '#ff4da6',
+      beamCore: '#fff0f8',
+      orbitDot: '#ff99dd',
+      cardinalTick: '#ffb3df',
+      kickRing: '#ff66be',
+      hubBase: '#4a0e35',
+      hubCenter: '#ff4da6',
+      metaTheme: '#ff4da6',
+    }),
+    sharks: buildRadarThemePalette({
+      phosphor: ['#061320', '#0c2238', '#143b61', '#1e5d96', '#2b88d1', '#5cc0fa', '#bfeaff'],
+      outside: '#050e17',
+      bezelDark: '#0c2842',
+      bezelMid: '#1e5c8c',
+      bezelLight: '#6bc2f2',
+      grid: '#0f304f',
+      gridBright: '#1d598a',
+      gridLit: '#82d4ff',
+      beamGlow: '#3db8f5',
+      beamCore: '#ebf8ff',
+      orbitDot: '#8cd4ff',
+      cardinalTick: '#a8dfff',
+      kickRing: '#5cd6ff',
+      hubBase: '#0b2c47',
+      hubCenter: '#3db8f5',
+      metaTheme: '#2589cc',
+    }),
+  };
 
   class RadarEngine {
     constructor() {
@@ -481,14 +541,15 @@
           /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
       );
 
+      this.welcomeOpen = true;
       this.config = {
         themeMode: 'candies',
-        sweepSpeedRadPerSec: 3.14, // ~120 BPM
+        sweepSpeedRadPerSec: 3.1416, // 120 BPM
         trailArcRad: 1.15,
         // No mobile, Dither Bayer fica sempre OFF (elimina leitura extra da matriz 65KB por pixel e facilita compressão da GPU)
         ditherEnabled: !this.isMobile,
         flowerDuration: FIXED_SPRITE_DURATION,
-        paused: false,
+        paused: true, // Aguarda o clique em "Entrar" no banner inicial p/ já sair tocando!
         maxHabitatItems: MAX_HABITAT_ITEMS,
         // Escala Musical Global (centro sempre grave -> borda aguda; padrão X3 + 2 oitavas)
         rootSemitone: 0,
@@ -496,6 +557,7 @@
         baseOctave: 3,
         octaves: 2,
       };
+      this.activeRadarColors = RADAR_THEME_PALETTES.candies;
 
       this.activeSynthIdx = 0;
 
@@ -1047,7 +1109,7 @@
     syncPauseButtonUI() {
       const btnPause = document.getElementById('btn-pause');
       if (!btnPause) return;
-      btnPause.textContent = this.config.paused ? '▶ RETOMAR' : '⏸ PAUSAR';
+      btnPause.textContent = this.config.paused ? 'RETOMAR' : 'PAUSAR';
       btnPause.classList.toggle('is-paused', this.config.paused);
     }
 
@@ -2115,7 +2177,7 @@
           btnShare.textContent = '✓ COPIADO!';
           btnShare.classList.add('is-copied');
           this._shareBtnTimer = setTimeout(() => {
-            btnShare.textContent = '🔗 LINK';
+            btnShare.textContent = 'LINK';
             btnShare.classList.remove('is-copied');
           }, 2200);
         }
@@ -2175,7 +2237,7 @@
       const btn = document.getElementById('btn-factory-set');
       if (btn) {
         btn.classList.remove('is-confirming');
-        btn.textContent = '↺ FÁBRICA';
+        btn.textContent = 'FÁBRICA';
       }
     }
 
@@ -2188,7 +2250,7 @@
       const btn = document.getElementById('btn-clear');
       if (btn) {
         btn.classList.remove('is-confirming');
-        btn.textContent = '🗑 ZERAR';
+        btn.textContent = 'LIMPAR TUDO';
       }
     }
 
@@ -2247,19 +2309,19 @@
       const bCtx = this.candyJarBgCanvas.getContext('2d');
       bCtx.imageSmoothingEnabled = false;
 
-      // Papel de parede listradinho retrô de confeitaria (256x50)
+      // Papel de parede listradinho aconchegante de confeitaria em tons mel/cacau (256x50)
       for (let y = 0; y < 50; y++) {
         for (let x = 0; x < GARDEN_W; x++) {
           const stripe = Math.floor(x / 10) % 2 === 0;
           const b = BAYER_4X4[y & 3][x & 3];
           if (y < 14) {
-            bCtx.fillStyle = stripe ? '#24071d' : '#1b0516';
+            bCtx.fillStyle = stripe ? '#241908' : '#1b1206';
           } else {
             bCtx.fillStyle = stripe
               ? b > 9
-                ? '#300a27'
-                : '#26081f'
-              : '#1d0517';
+                ? '#2e200b'
+                : '#261a09'
+              : '#1c1306';
           }
           bCtx.fillRect(x, y, 1, 1);
         }
@@ -2268,11 +2330,11 @@
       // Estrelinhas doces decorativas nas laterais fora do pote
       const sideTwinkles = [
         [16, 12, '#ffe066'],
-        [30, 28, '#ffb8e0'],
+        [30, 28, '#ffd280'],
         [20, 40, '#8cf0ff'],
         [238, 14, '#ffe066'],
         [225, 30, '#99ffdd'],
-        [240, 41, '#ffb8e0'],
+        [240, 41, '#ffb8a8'],
       ];
       sideTwinkles.forEach(([sx, sy, col]) => {
         bCtx.fillStyle = col;
@@ -2282,18 +2344,18 @@
         bCtx.fillRect(sx, sy, 1, 1);
       });
 
-      // Prateleira de madeira cor-de-rosa/ameixa na base (y = 50..55)
+      // Prateleira de madeira caramelo/mel na base (y = 50..55)
       for (let x = 0; x < GARDEN_W; x++) {
-        bCtx.fillStyle = x % 4 === 0 ? '#ff99d6' : '#d95ca8';
+        bCtx.fillStyle = x % 4 === 0 ? '#f5cf70' : '#cc9833';
         bCtx.fillRect(x, 50, 1, 1);
-        bCtx.fillStyle = '#7a1f58';
+        bCtx.fillStyle = '#7a5214';
         bCtx.fillRect(x, 51, 1, 2);
-        bCtx.fillStyle = (x + 2) % 16 === 0 ? '#2b071e' : '#470e33';
+        bCtx.fillStyle = (x + 2) % 16 === 0 ? '#261805' : '#452c0a';
         bCtx.fillRect(x, 53, 1, 3);
       }
 
       // Sombra do pote na prateleira
-      bCtx.fillStyle = '#2e0820';
+      bCtx.fillStyle = '#291905';
       bCtx.fillRect(58, 51, 140, 1);
 
       // Interior traseiro translúcido do pote de vidro + bordas laterais
@@ -3229,7 +3291,9 @@
 
       // Tabela pré-computada em ponto fixo (x16) para o decaimento do rastro do radar!
       this.trailScaled16LUT = new Uint8Array(ANGLE_QUANT_SIZE);
-      const numLevels = PHOSPHOR_SHADES.length - 1;
+      const pal = RADAR_THEME_PALETTES[this.config.themeMode] || RADAR_THEME_PALETTES.candies;
+      this.activeRadarColors = pal;
+      const numLevels = pal.phosphor.length - 1;
       const trailArc = this.config.trailArcRad;
       for (let q = 0; q < ANGLE_QUANT_SIZE; q++) {
         const diffRad = (q / ANGLE_QUANT_SIZE) * TWO_PI;
@@ -3243,6 +3307,7 @@
       }
 
       const interiorList = [];
+      const exteriorList = [];
 
       for (let y = 0; y < CANVAS_SIZE; y++) {
         const dy = y - CENTER + 0.5;
@@ -3262,7 +3327,8 @@
 
           if (dist > RADAR_RADIUS + 5) {
             this.basePixelType[idx] = 0;
-            this.frameBuffer[idx] = COLOR_OUTSIDE;
+            this.frameBuffer[idx] = pal.outside;
+            exteriorList.push(idx);
             continue;
           }
 
@@ -3278,10 +3344,11 @@
             this.basePixelType[idx] = pType;
             this.frameBuffer[idx] =
               pType === 6
-                ? COLOR_BEZEL_LIGHT
+                ? pal.bezelLight
                 : pType === 5
-                ? COLOR_BEZEL_MID
-                : COLOR_BEZEL_DARK;
+                ? pal.bezelMid
+                : pal.bezelDark;
+            exteriorList.push(idx);
             continue;
           }
 
@@ -3311,6 +3378,29 @@
 
       // Apenas os pixels internos ao disco do radar (~42k em vez de 65.5k) são atualizados por frame!
       this.interiorIndices = new Uint32Array(interiorList);
+      this.exteriorIndices = new Uint32Array(exteriorList);
+    }
+
+    applyRadarThemePalette(mode) {
+      const pal = RADAR_THEME_PALETTES[mode] || RADAR_THEME_PALETTES.candies;
+      this.activeRadarColors = pal;
+      if (!this.exteriorIndices || !this.frameBuffer || !this.basePixelType) return;
+      const ext = this.exteriorIndices;
+      const bTypes = this.basePixelType;
+      const buf = this.frameBuffer;
+      for (let k = 0, len = ext.length; k < len; k++) {
+        const idx = ext[k];
+        const pt = bTypes[idx];
+        buf[idx] =
+          pt === 0
+            ? pal.outside
+            : pt === 6
+            ? pal.bezelLight
+            : pt === 5
+            ? pal.bezelMid
+            : pal.bezelDark;
+      }
+      this.lastRenderTimestamp = 0;
     }
 
     clampScaleOctaveBounds() {
@@ -4632,7 +4722,12 @@
       const sweepQ =
         Math.floor((this.sweepAngle / TWO_PI) * ANGLE_QUANT_SIZE) & ANGLE_QUANT_MASK;
       const useDither = this.config.ditherEnabled;
-      const numLevels = PHOSPHOR_SHADES.length - 1;
+      const pal = this.activeRadarColors || RADAR_THEME_PALETTES.candies;
+      const phosphor = pal.phosphor;
+      const cGrid = pal.grid;
+      const cGridBright = pal.gridBright;
+      const cGridLit = pal.gridLit;
+      const numLevels = phosphor.length - 1;
       const interior = this.interiorIndices;
       const pTypes = this.pixelType;
       const angQ = this.pixelAngleQuant;
@@ -4653,14 +4748,14 @@
 
           const pType = pTypes[idx];
           if (pType === 3) {
-            buf[idx] = shadeIdx >= 4 ? COLOR_GRID_LIT : COLOR_GRID_BRIGHT;
+            buf[idx] = shadeIdx >= 4 ? cGridLit : cGridBright;
           } else if (pType === 2) {
             buf[idx] =
               shadeIdx >= 3
-                ? PHOSPHOR_SHADES[shadeIdx < numLevels ? shadeIdx + 1 : numLevels]
-                : COLOR_GRID;
+                ? phosphor[shadeIdx < numLevels ? shadeIdx + 1 : numLevels]
+                : cGrid;
           } else {
-            buf[idx] = PHOSPHOR_SHADES[shadeIdx];
+            buf[idx] = phosphor[shadeIdx];
           }
         }
       } else {
@@ -4678,14 +4773,14 @@
 
           const pType = pTypes[idx];
           if (pType === 3) {
-            buf[idx] = shadeIdx >= 4 ? COLOR_GRID_LIT : COLOR_GRID_BRIGHT;
+            buf[idx] = shadeIdx >= 4 ? cGridLit : cGridBright;
           } else if (pType === 2) {
             buf[idx] =
               shadeIdx >= 3
-                ? PHOSPHOR_SHADES[shadeIdx < numLevels ? shadeIdx + 1 : numLevels]
-                : COLOR_GRID;
+                ? phosphor[shadeIdx < numLevels ? shadeIdx + 1 : numLevels]
+                : cGrid;
           } else {
-            buf[idx] = PHOSPHOR_SHADES[shadeIdx];
+            buf[idx] = phosphor[shadeIdx];
           }
         }
       }
@@ -4881,13 +4976,14 @@
 
     renderSweepBeamAndHub() {
       const ctx = this.ctx;
+      const pal = this.activeRadarColors || RADAR_THEME_PALETTES.candies;
       const endX = CENTER + Math.cos(this.sweepAngle) * (RADAR_RADIUS - 1);
       const endY = CENTER + Math.sin(this.sweepAngle) * (RADAR_RADIUS - 1);
 
       const perpX = -Math.sin(this.sweepAngle) * 0.9;
       const perpY = Math.cos(this.sweepAngle) * 0.9;
-      drawPixelLine(ctx, CENTER + perpX, CENTER + perpY, endX + perpX, endY + perpY, '#ff4da6', 2);
-      drawPixelLine(ctx, CENTER, CENTER, endX, endY, '#fff0f8', 1);
+      drawPixelLine(ctx, CENTER + perpX, CENTER + perpY, endX + perpX, endY + perpY, pal.beamGlow, 2);
+      drawPixelLine(ctx, CENTER, CENTER, endX, endY, pal.beamCore, 1);
 
       if (this.scaleNotes.length > 0 && this.scaleNotes.length <= 25) {
         const cosA = Math.cos(this.sweepAngle);
@@ -4897,7 +4993,7 @@
           if (!n.isRoot && this.scaleNotes.length > 16) continue;
           const nx = Math.round(CENTER + cosA * n.r);
           const ny = Math.round(CENTER + sinA * n.r);
-          ctx.fillStyle = n.isRoot ? '#ffe066' : '#ff99dd';
+          ctx.fillStyle = n.isRoot ? '#ffe066' : pal.orbitDot;
           ctx.fillRect(nx, ny, 1, 1);
         }
       }
@@ -4924,7 +5020,7 @@
         }
       }
 
-      ctx.fillStyle = '#ffb3df';
+      ctx.fillStyle = pal.cardinalTick;
       ctx.fillRect(CENTER - 1, 4, 2, 4);
       ctx.fillRect(CENTER - 1, CANVAS_SIZE - 8, 2, 4);
       ctx.fillRect(4, CENTER - 1, 4, 2);
@@ -4932,13 +5028,13 @@
 
       if (this.kickPulse > 0.15) {
         const ringR = Math.round(5 + (1 - this.kickPulse) * 8);
-        drawPixelCircle(ctx, CENTER, CENTER, ringR, '#ff66be', 1);
+        drawPixelCircle(ctx, CENTER, CENTER, ringR, pal.kickRing, 1);
       }
 
       const hubGrow = this.kickPulse > 0.4 ? 1 : 0;
-      ctx.fillStyle = '#4a0e35';
+      ctx.fillStyle = pal.hubBase;
       ctx.fillRect(CENTER - 3 - hubGrow, CENTER - 3 - hubGrow, 6 + hubGrow * 2, 6 + hubGrow * 2);
-      ctx.fillStyle = this.kickPulse > 0.4 ? '#ffe066' : '#ff4da6';
+      ctx.fillStyle = this.kickPulse > 0.4 ? '#ffe066' : pal.hubCenter;
       ctx.fillRect(CENTER - 2, CENTER - 2, 4, 4);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(CENTER - 1, CENTER - 1, 2, 2);
@@ -4949,6 +5045,17 @@
     // ========================================================================
     syncThemeUI() {
       const mode = this.config.themeMode;
+
+      if (document.body) {
+        document.body.dataset.theme = mode;
+      }
+
+      const pal = RADAR_THEME_PALETTES[mode] || RADAR_THEME_PALETTES.candies;
+      const metaTheme = document.getElementById('meta-theme-color');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', pal.metaTheme);
+      }
+      this.applyRadarThemePalette(mode);
 
       document.querySelectorAll('.theme-switch-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.theme === mode);
@@ -4961,7 +5068,7 @@
         } else if (mode === 'sharks') {
           gardenTitle.textContent = 'AQUÁRIO DOS TUBARÕEZINHOS';
         } else {
-          gardenTitle.textContent = 'JARDIM DAS DESCOBERTAS';
+          gardenTitle.textContent = 'JARDIM DAS FLORZINHAS';
         }
       }
     }
@@ -5332,7 +5439,7 @@
 
       const btnDrumToggle = document.getElementById('btn-drum-toggle');
       if (btnDrumToggle) {
-        btnDrumToggle.textContent = sc.drumEnabled ? 'BATERIA: ON' : 'BATERIA: OFF';
+        btnDrumToggle.textContent = sc.drumEnabled ? 'ON' : 'OFF';
         btnDrumToggle.classList.toggle('is-on', sc.drumEnabled);
       }
 
@@ -5422,14 +5529,9 @@
 
       const inputCutoff = document.getElementById('input-cutoff');
       const valCutoff = document.getElementById('val-cutoff');
-      const lblCutoff = document.getElementById('label-cutoff');
       if (inputCutoff && valCutoff) {
         inputCutoff.value = String(syn.cutoff);
         valCutoff.textContent = `${Math.round(syn.cutoff * 100)}%`;
-      }
-      if (lblCutoff) {
-        lblCutoff.textContent =
-          syn.filterType === 'highpass' ? 'FILTRO (HP)' : 'FILTRO (LP)';
       }
 
       document.querySelectorAll('.synth-filter-type-btn').forEach((btn) => {
@@ -5478,11 +5580,12 @@
       const rateSlider = document.getElementById('input-rate-rad');
       const rateNumber = document.getElementById('input-rate-number');
       if (rateSlider && rateNumber) {
-        rateSlider.value = String(Math.min(6.28, syn.meanRadiansPerTarget));
-        rateNumber.value = syn.meanRadiansPerTarget.toFixed(2);
+        const notesPerTurn = TWO_PI / Math.max(0.08, syn.meanRadiansPerTarget);
+        rateSlider.value = String(Math.max(0.5, Math.min(24, notesPerTurn)));
+        rateNumber.value = notesPerTurn.toFixed(1).replace(/\.0$/, '');
         document.querySelectorAll('.preset-btn').forEach((btn) => {
-          const pVal = parseFloat(btn.dataset.rad);
-          btn.classList.toggle('active', Math.abs(pVal - syn.meanRadiansPerTarget) < 0.03);
+          const pNotes = parseFloat(btn.dataset.notesPerTurn);
+          btn.classList.toggle('active', Math.abs(pNotes - notesPerTurn) < 0.35);
         });
       }
 
@@ -5549,14 +5652,10 @@
     }
 
     syncSpeedLabel({ skipNumberInput = false, skipSlider = false } = {}) {
-      const speedVal = document.getElementById('val-speed');
       const bpmInput = document.getElementById('input-bpm-number');
       const speedSlider = document.getElementById('input-speed');
       const v = this.config.sweepSpeedRadPerSec;
       const bpm = Math.max(15, Math.min(240, Math.round((v / TWO_PI) * 60 * 4)));
-      if (speedVal) {
-        speedVal.textContent = `${v.toFixed(2)} rad/s`;
-      }
       if (bpmInput && !skipNumberInput) {
         bpmInput.value = String(bpm);
       }
@@ -5570,16 +5669,17 @@
       const btnAudio = document.getElementById('btn-audio');
       if (!btnAudio) return;
       if (!this.audio.enabled) {
-        btnAudio.textContent = '🔇 SOM: OFF';
-        btnAudio.classList.remove('is-on', 'is-needs-unlock');
-      } else if (this.audio.isReady()) {
-        btnAudio.textContent = '🔊 SOM: ON';
-        btnAudio.classList.add('is-on');
-        btnAudio.classList.remove('is-needs-unlock');
-      } else {
-        btnAudio.textContent = '🔊 CLIQUE P/ SOM';
+        btnAudio.textContent = 'SOM: OFF';
         btnAudio.classList.remove('is-on');
-        btnAudio.classList.add('is-needs-unlock');
+        btnAudio.classList.add('is-muted');
+      } else if (this.audio.isReady()) {
+        btnAudio.textContent = 'SOM: ON';
+        btnAudio.classList.add('is-on');
+        btnAudio.classList.remove('is-muted');
+      } else {
+        btnAudio.textContent = 'LIGAR SOM';
+        btnAudio.classList.add('is-on');
+        btnAudio.classList.remove('is-muted');
       }
     }
 
@@ -5675,8 +5775,25 @@
       this._setHudText(
         'expected',
         this.hudElements.expectedPerTurn,
-        `~${expectedPerTurn} alvos / volta (2π)`
+        `~${expectedPerTurn} notas / volta`
       );
+    }
+
+    enterFromWelcomeBanner() {
+      if (!this.welcomeOpen) return;
+      this.welcomeOpen = false;
+      const welcomeModal = document.getElementById('welcome-modal');
+      if (welcomeModal) {
+        welcomeModal.hidden = true;
+      }
+      this.audio.enabled = true;
+      this.audio.init();
+      this.warmActiveSynths();
+      this.config.paused = false;
+      this.restartAllCompassos();
+      this.syncAudioButtonState();
+      this.syncPauseButtonUI();
+      this.syncSpeedLabel();
     }
 
     bindUI() {
@@ -5685,7 +5802,34 @@
         radarHint: document.getElementById('radar-hint'),
       };
 
-      const unlockHandler = () => {
+      const welcomeModal = document.getElementById('welcome-modal');
+      const btnWelcomeEnter = document.getElementById('btn-welcome-enter');
+      if (btnWelcomeEnter) {
+        btnWelcomeEnter.addEventListener('click', () => {
+          this.enterFromWelcomeBanner();
+        });
+      }
+      if (welcomeModal) {
+        welcomeModal.addEventListener('click', (e) => {
+          if (e.target === welcomeModal) {
+            this.enterFromWelcomeBanner();
+          }
+        });
+      }
+      window.addEventListener('keydown', (e) => {
+        if (this.welcomeOpen && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          this.enterFromWelcomeBanner();
+        }
+      });
+
+      const unlockHandler = (e) => {
+        if (this.welcomeOpen) {
+          if (e && e.target && e.target.closest && e.target.closest('.welcome-ig-link')) {
+            return;
+          }
+          return;
+        }
         if (this.audio.enabled && !this.audio.isReady()) {
           this.audio.unlockOnGesture();
           this.warmActiveSynths();
@@ -6296,31 +6440,31 @@
         this.audio.playUiClick(true);
       });
 
-      // Taxa X radianos por Synth
+      // Média de notas sorteadas por volta no Synth (convertida internamente p/ manter compatibilidade .json)
       const rateSlider = document.getElementById('input-rate-rad');
       const rateNumber = document.getElementById('input-rate-number');
 
-      const syncSynthRate = (val) => {
+      const syncSynthNotesPerTurn = (val) => {
         const parsed = parseFloat(val);
-        if (Number.isNaN(parsed)) return;
-        const clamped = Math.min(12.56, Math.max(0.08, parsed));
+        if (Number.isNaN(parsed) || parsed <= 0) return;
+        const clampedNotes = Math.min(36, Math.max(0.5, parsed));
         const syn = this.getActiveSynth();
-        syn.meanRadiansPerTarget = clamped;
-        rateSlider.value = String(Math.min(6.28, clamped));
-        rateNumber.value = clamped.toFixed(2);
+        syn.meanRadiansPerTarget = Math.min(12.56, Math.max(0.08, TWO_PI / clampedNotes));
+        rateSlider.value = String(Math.min(24, clampedNotes));
+        rateNumber.value = clampedNotes.toFixed(1).replace(/\.0$/, '');
         document.querySelectorAll('.preset-btn').forEach((btn) => {
-          const pVal = parseFloat(btn.dataset.rad);
-          btn.classList.toggle('active', Math.abs(pVal - syn.meanRadiansPerTarget) < 0.03);
+          const pNotes = parseFloat(btn.dataset.notesPerTurn);
+          btn.classList.toggle('active', Math.abs(pNotes - clampedNotes) < 0.35);
         });
       };
 
-      rateSlider.addEventListener('input', (e) => syncSynthRate(e.target.value));
-      rateNumber.addEventListener('change', (e) => syncSynthRate(e.target.value));
+      rateSlider.addEventListener('input', (e) => syncSynthNotesPerTurn(e.target.value));
+      rateNumber.addEventListener('change', (e) => syncSynthNotesPerTurn(e.target.value));
 
       document.querySelectorAll('.preset-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.audio.playUiClick(true);
-          syncSynthRate(btn.dataset.rad);
+          syncSynthNotesPerTurn(btn.dataset.notesPerTurn);
         });
       });
 
@@ -6410,7 +6554,7 @@
           this.audio.drumEnabled = sc.drumEnabled;
         }
         this.audio.init();
-        btnDrumToggle.textContent = sc.drumEnabled ? 'BATERIA: ON' : 'BATERIA: OFF';
+        btnDrumToggle.textContent = sc.drumEnabled ? 'ON' : 'OFF';
         btnDrumToggle.classList.toggle('is-on', sc.drumEnabled);
         if (sc.drumEnabled) {
           this._fireDrum('kick', 0.9, false, null, sc);
@@ -6545,9 +6689,9 @@
         if (!this._confirmClearArmed) {
           this._confirmClearArmed = true;
           btnClear.classList.add('is-confirming');
-          btnClear.textContent = '⚠ ZERAR?';
+          btnClear.textContent = '⚠ LIMPAR?';
           this.showLiveIoFeedback(
-            `⚠ TOQUE NOVAMENTE EM "⚠ ZERAR?" PARA ZERAR O PRESET #${this.editingSceneIdx + 1}`,
+            `⚠ TOQUE NOVAMENTE EM "⚠ LIMPAR?" PARA LIMPAR O PRESET #${this.editingSceneIdx + 1}`,
             'warn',
             3600
           );

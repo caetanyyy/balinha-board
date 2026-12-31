@@ -10,7 +10,7 @@
 
 À medida que a agulha radial gira pelo visor CRT do radar, cada alvo cruzado dispara notas ou acordes sintetizados na escala escolhida e ganha vida em um dos **3 mundos em pixel-art** acima do radar:
 - 🍬 **Pote de Balinhas (Padrão):** balinhas em pacotinhos fofos caem pela boca de um pote de vidro com reflexos translúcidos, quicam com brilhinhos de açúcar e se empilham lá dentro;
-- 🌸 **Jardim das Descobertas:** alvos viram florzinhas 16-bit que brotam e balançam ao vento;
+- 🌸 **Jardim das Florzinhas:** alvos viram florzinhas 16-bit que brotam e balançam ao vento;
 - 🦈 **Aquário dos Tubarõezinhos:** alvos viram tubarõezinhos coloridos que nadam abanando a cauda e soltando bolhas.
 
 ---

@@ -8,11 +8,11 @@
     name="description"
     content="Radar naval musical retrô 16-bit cor-de-rosa com 3 sintetizadores simultâneos, escalas musicais, drum machine 909/808 e jardim/aquário em pixel-art."
   />
-  <meta name="theme-color" content="#ff4da6" />
+  <meta name="theme-color" id="meta-theme-color" content="#d9a336" />
   <meta property="og:title" content="Balinha Board — Radar Musical 16-Bit &amp; Groovebox" />
   <meta
     property="og:description"
-    content="Groovebox radial polifônica em pixel-art cor-de-rosa com 3 synths, 21 timbres Web Audio, drum machine TR-909/808 e jardim/aquário interativo."
+    content="Groovebox radial polifônica em pixel-art com 3 synths, 31 timbres Web Audio, drum machine e pote de balinhas, jardim e aquário interativos."
   />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
@@ -22,91 +22,91 @@
     href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261230i" />
+  <link rel="stylesheet" href="style.css?v=20261231a" />
 </head>
-<body>
+<body data-theme="candies">
   <main class="console-shell">
     <header class="console-header" id="project-io-header">
       <h1>BALINHA BOARD</h1>
       <div class="header-io-wrap">
         <div class="top-command-deck" role="toolbar" aria-label="Controles gerais, gravação e gerenciamento do projeto">
-          <!-- Faixa 1: Transporte Ao Vivo & Gravação -->
-          <div class="cmd-strip cmd-strip-transport" role="group" aria-label="Áudio, transporte e gravação">
+          <!-- Bloco 1: Controle Geral & Limpeza (Som, Pausar, Reiniciar, Limpar Tudo, Fábrica) -->
+          <div class="cmd-block cmd-block-control" role="group" aria-label="Controles de som, reprodução e limpeza">
             <button
               type="button"
               id="btn-audio"
-              class="live-io-btn io-audio is-on"
+              class="live-io-btn cmd-btn-b1 is-on"
               title="Ativa ou silencia o som geral do Balinha Board"
             >
-              🔊 CLIQUE P/ SOM
+              SOM: ON
             </button>
             <button
               type="button"
               id="btn-pause"
-              class="live-io-btn io-transport"
+              class="live-io-btn cmd-btn-b1"
               title="Pausa ou retoma o giro do radar na posição atual"
             >
-              ⏸ PAUSAR
+              PAUSAR
             </button>
             <button
               type="button"
               id="btn-restart"
-              class="live-io-btn io-restart"
+              class="live-io-btn cmd-btn-b1"
               title="Reinicia todos os compassos do início (000° N) sem apagar padrões ou notas"
             >
-              ↺ REINICIAR
-            </button>
-            <button
-              type="button"
-              id="btn-rec-set"
-              class="live-io-btn io-rec"
-              title="Pausa, conta até 3 e grava o áudio limpo a partir do início no Preset selecionado (máx 5 min)"
-            >
-              ⏺ REC
-            </button>
-          </div>
-
-          <!-- Faixa 2: Salvar, Carregar, Link e Limpeza -->
-          <div class="cmd-strip cmd-strip-project" role="group" aria-label="Salvar, carregar, link e restauração">
-            <button
-              type="button"
-              id="btn-save-set"
-              class="live-io-btn io-primary"
-              title="Escolhe nome e local para salvar arquivo .json com todos os 4 Presets, Synths, Bateria, BPM e Escala"
-            >
-              💾 SALVAR
-            </button>
-            <button
-              type="button"
-              id="btn-load-set"
-              class="live-io-btn io-load"
-              title="Carrega um arquivo .json salvo (ou arraste o arquivo para a janela)"
-            >
-              📂 CARREGAR
-            </button>
-            <button
-              type="button"
-              id="btn-share-set"
-              class="live-io-btn io-link"
-              title="Gera e copia um link compartilhável com todo o seu projeto na URL"
-            >
-              🔗 LINK
+              REINICIAR
             </button>
             <button
               type="button"
               id="btn-clear"
-              class="live-io-btn io-clear"
-              title="Zera os padrões do Preset selecionado (requer confirmação)"
+              class="live-io-btn cmd-btn-b1"
+              title="Limpa os padrões do Preset selecionado (requer confirmação)"
             >
-              🗑 ZERAR
+              LIMPAR TUDO
             </button>
             <button
               type="button"
               id="btn-factory-set"
-              class="live-io-btn io-reset"
+              class="live-io-btn cmd-btn-b1"
               title="Restaura os 4 Presets originais de fábrica (requer confirmação)"
             >
-              ↺ FÁBRICA
+              FÁBRICA
+            </button>
+          </div>
+
+          <!-- Bloco 2: Gravação & Projeto (REC, Salvar, Carregar, Link) -->
+          <div class="cmd-block cmd-block-project" role="group" aria-label="Gravar, salvar, carregar e compartilhar">
+            <button
+              type="button"
+              id="btn-rec-set"
+              class="live-io-btn cmd-btn-b2 io-rec"
+              title="Pausa, conta até 3 e grava o áudio limpo a partir do início no Preset selecionado (máx 5 min)"
+            >
+              ⏺ REC
+            </button>
+            <button
+              type="button"
+              id="btn-save-set"
+              class="live-io-btn cmd-btn-b2"
+              title="Escolhe nome e local para salvar arquivo .json com todos os 4 Presets, Synths, Bateria, BPM e Escala"
+            >
+              SALVAR
+            </button>
+            <button
+              type="button"
+              id="btn-load-set"
+              class="live-io-btn cmd-btn-b2"
+              title="Carrega um arquivo .json salvo (ou arraste o arquivo para a janela)"
+            >
+              CARREGAR
+            </button>
+            <button
+              type="button"
+              id="btn-share-set"
+              class="live-io-btn cmd-btn-b2"
+              title="Gera e copia um link compartilhável com todo o seu projeto na URL"
+            >
+              LINK
             </button>
             <input
               type="file"
@@ -189,7 +189,6 @@
                   />
                   <span class="bpm-unit-tag">BPM</span>
                 </div>
-                <span class="val-badge bpm-rad-badge" id="val-speed">3.14 rad/s</span>
               </div>
             </div>
             <input
@@ -324,7 +323,7 @@
                 class="retro-btn action-plum synth-clear-btn"
                 title="Clique: limpa os passos deste Synth | Botão direito: limpa os 3 Synths"
               >
-                LIMPAR PEÇA
+                LIMPAR
               </button>
             </div>
 
@@ -347,31 +346,32 @@
                     type="button"
                     class="size-pill loop-pill synth-filter-type-btn active"
                     data-filter-type="lowpass"
-                    title="Low-Pass (Passa-Baixas): controla o brilho / abafa agudos"
+                    title="Low Pass (Passa-Baixas): controla o brilho / abafa agudos"
                   >
-                    LP (LOW)
+                    Low Pass
                   </button>
                   <button
                     type="button"
                     class="size-pill loop-pill synth-filter-type-btn"
                     data-filter-type="highpass"
-                    title="High-Pass (Passa-Altas): corta os graves conforme sobe o filtro"
+                    title="High Pass (Passa-Altas): corta os graves conforme sobe o filtro"
                   >
-                    HP (HIGH)
+                    High Pass
                   </button>
                 </div>
               </div>
             </div>
 
             <div class="synth-macros-trio">
-              <div class="control-group compact">
+              <div class="control-group compact macro-slider-group">
                 <div class="label-row">
-                  <label for="input-synth-vol">VOL</label>
+                  <label for="input-synth-vol">VOLUME</label>
                   <span class="val-badge" id="val-synth-vol">90%</span>
                 </div>
                 <input
                   type="range"
                   id="input-synth-vol"
+                  class="touch-friendly-slider"
                   min="0.00"
                   max="1.20"
                   step="0.05"
@@ -379,14 +379,15 @@
                 />
               </div>
 
-              <div class="control-group compact">
+              <div class="control-group compact macro-slider-group">
                 <div class="label-row">
-                  <label for="input-cutoff" id="label-cutoff">FILTRO (LP)</label>
+                  <label for="input-cutoff" id="label-cutoff">FILTRO</label>
                   <span class="val-badge" id="val-cutoff">100%</span>
                 </div>
                 <input
                   type="range"
                   id="input-cutoff"
+                  class="touch-friendly-slider"
                   min="0.30"
                   max="2.20"
                   step="0.05"
@@ -394,14 +395,15 @@
                 />
               </div>
 
-              <div class="control-group compact">
+              <div class="control-group compact macro-slider-group">
                 <div class="label-row">
-                  <label for="input-echo">ECO DUB</label>
+                  <label for="input-echo">ECO</label>
                   <span class="val-badge" id="val-echo">35%</span>
                 </div>
                 <input
                   type="range"
                   id="input-echo"
+                  class="touch-friendly-slider"
                   min="0.00"
                   max="0.85"
                   step="0.02"
@@ -413,7 +415,7 @@
             <!-- Seletor de Ritmo e Posição deste Synth -->
             <div class="mode-tabs" role="tablist" aria-label="Modo de geração do Synth">
               <button type="button" class="mode-tab active" data-mode="rhythm">RITMO FIXO</button>
-              <button type="button" class="mode-tab" data-mode="random">ALEATÓRIO (X RAD)</button>
+              <button type="button" class="mode-tab" data-mode="random">ALEATÓRIO</button>
               <button type="button" class="mode-tab" data-mode="hybrid">MISTO</button>
             </div>
 
@@ -466,8 +468,8 @@
 
               <div class="step-grid-header">
                 <div class="compasso-size-bar">
-                  <span>DIVISÃO (2π):</span>
-                  <div class="size-pills" role="group" aria-label="Passos por volta de 2π do Synth">
+                  <span>DIVISÃO:</span>
+                  <div class="size-pills" role="group" aria-label="Passos por compasso do Synth">
                     <button type="button" class="size-pill synth-size-btn" data-steps="4">4</button>
                     <button type="button" class="size-pill synth-size-btn" data-steps="8">8</button>
                     <button type="button" class="size-pill synth-size-btn active" data-steps="16">16</button>
@@ -475,31 +477,31 @@
                   </div>
                 </div>
                 <div class="compasso-size-bar">
-                  <span>LOOP:</span>
-                  <div class="size-pills" role="group" aria-label="Tamanho do loop em radianos (π, 2π ou 4π)">
+                  <span>TAMANHO:</span>
+                  <div class="size-pills" role="group" aria-label="Tamanho do compasso (½x, 1x ou 2x)">
                     <button
                       type="button"
                       class="size-pill loop-pill synth-loop-btn"
                       data-loop-factor="0.5"
-                      title="Metade (π rad): metade dos passos/linhas no mesmo ritmo"
+                      title="Metade (½x): metade dos passos no mesmo ritmo"
                     >
-                      π (½x)
+                      ½x
                     </button>
                     <button
                       type="button"
                       class="size-pill loop-pill synth-loop-btn active"
                       data-loop-factor="1"
-                      title="Normal (2π rad): 1 volta padrão"
+                      title="Normal (1x): 1 volta padrão"
                     >
-                      2π (1x)
+                      1x
                     </button>
                     <button
                       type="button"
                       class="size-pill loop-pill synth-loop-btn"
                       data-loop-factor="2"
-                      title="Dobro (4π rad): cria as linhas da 2ª volta abaixo no mesmo ritmo"
+                      title="Dobro (2x): 2 voltas (cria as linhas abaixo no mesmo ritmo)"
                     >
-                      4π (2x)
+                      2x
                     </button>
                   </div>
                 </div>
@@ -508,47 +510,48 @@
               <div id="step-grid" class="step-grid" data-steps="16" aria-label="Grade de passos rítmicos"></div>
             </div>
 
-            <!-- Subpainel: Sorteio Aleatório por Radianos (Poisson) do Synth -->
+            <!-- Subpainel: Sorteio Aleatório de Notas por Volta do Synth -->
             <div id="panel-random-box" class="mode-subpanel is-hidden">
               <div class="control-group">
                 <div class="label-row">
-                  <label for="input-rate-number">1 ALVO A CADA <strong class="pink-accent">X</strong> RAD (MÉDIA):</label>
+                  <label for="input-rate-number">MÉDIA DE NOTAS POR VOLTA:</label>
                 </div>
 
                 <div class="rate-input-row">
                   <input
                     type="range"
                     id="input-rate-rad"
-                    min="0.10"
-                    max="6.28"
-                    step="0.01"
-                    value="0.85"
+                    class="touch-friendly-slider"
+                    min="0.5"
+                    max="24"
+                    step="0.5"
+                    value="7.5"
                   />
                   <div class="number-unit-wrap">
                     <input
                       type="number"
                       id="input-rate-number"
-                      min="0.08"
-                      max="12.56"
-                      step="0.05"
-                      value="0.85"
+                      min="0.5"
+                      max="36"
+                      step="0.5"
+                      value="7.5"
                     />
-                    <span>rad</span>
+                    <span>/ volta</span>
                   </div>
                 </div>
 
                 <div class="sub-info-row">
-                  <span>Processo de Poisson: λ = 1/X</span>
-                  <span id="expected-per-turn">~7.4 alvos / volta (2π)</span>
+                  <span>Posições sorteadas pelo giro</span>
+                  <span id="expected-per-turn">~7.4 notas / volta</span>
                 </div>
 
-                <div class="presets-row" role="group" aria-label="Atalhos em radianos">
-                  <button type="button" class="preset-btn" data-rad="0.26">π/12</button>
-                  <button type="button" class="preset-btn" data-rad="0.52">π/6</button>
-                  <button type="button" class="preset-btn active" data-rad="0.85">0.85</button>
-                  <button type="button" class="preset-btn" data-rad="1.57">π/2</button>
-                  <button type="button" class="preset-btn" data-rad="3.14">π</button>
-                  <button type="button" class="preset-btn" data-rad="6.28">2π</button>
+                <div class="presets-row" role="group" aria-label="Atalhos de notas por volta">
+                  <button type="button" class="preset-btn" data-notes-per-turn="1">1</button>
+                  <button type="button" class="preset-btn" data-notes-per-turn="2">2</button>
+                  <button type="button" class="preset-btn" data-notes-per-turn="4">4</button>
+                  <button type="button" class="preset-btn active" data-notes-per-turn="8">8</button>
+                  <button type="button" class="preset-btn" data-notes-per-turn="12">12</button>
+                  <button type="button" class="preset-btn" data-notes-per-turn="24">24</button>
                 </div>
               </div>
             </div>
@@ -562,13 +565,14 @@
           <div class="drum-machine-box">
             <div class="drum-header-row">
               <button type="button" id="btn-drum-toggle" class="retro-btn drum-toggle-btn is-on">
-                BATERIA: ON
+                ON
               </button>
               <div class="drum-vol-inline">
-                <label for="input-drum-vol">VOL</label>
+                <label for="input-drum-vol">VOLUME</label>
                 <input
                   type="range"
                   id="input-drum-vol"
+                  class="touch-friendly-slider"
                   min="0.00"
                   max="1.20"
                   step="0.05"
@@ -582,7 +586,7 @@
                 class="retro-btn action-plum drum-clear-btn"
                 title="Clique: limpa o sample atual | Botão direito: limpa todas as peças"
               >
-                LIMPAR PEÇA
+                LIMPAR
               </button>
             </div>
 
@@ -682,8 +686,8 @@
             <!-- Tamanho do Compasso + Grade de Passos da Bateria -->
             <div class="step-grid-header">
               <div class="compasso-size-bar">
-                <span>DIVISÃO (2π):</span>
-                <div class="size-pills" role="group" aria-label="Passos por volta de 2π da bateria">
+                <span>DIVISÃO:</span>
+                <div class="size-pills" role="group" aria-label="Passos por compasso da bateria">
                   <button type="button" class="size-pill drum-size-btn" data-drum-steps="4">4</button>
                   <button type="button" class="size-pill drum-size-btn" data-drum-steps="8">8</button>
                   <button type="button" class="size-pill drum-size-btn active" data-drum-steps="16">16</button>
@@ -691,31 +695,31 @@
                 </div>
               </div>
               <div class="compasso-size-bar">
-                <span>LOOP:</span>
-                <div class="size-pills" role="group" aria-label="Tamanho do loop da bateria em radianos (π, 2π ou 4π)">
+                <span>TAMANHO:</span>
+                <div class="size-pills" role="group" aria-label="Tamanho do compasso da bateria (½x, 1x ou 2x)">
                   <button
                     type="button"
                     class="size-pill loop-pill drum-loop-btn"
                     data-drum-loop="0.5"
-                    title="Metade (π rad): metade dos passos/linhas no mesmo ritmo"
+                    title="Metade (½x): metade dos passos no mesmo ritmo"
                   >
-                    π (½x)
+                    ½x
                   </button>
                   <button
                     type="button"
                     class="size-pill loop-pill drum-loop-btn active"
                     data-drum-loop="1"
-                    title="Normal (2π rad): 1 volta padrão"
+                    title="Normal (1x): 1 volta padrão"
                   >
-                    2π (1x)
+                    1x
                   </button>
                   <button
                     type="button"
                     class="size-pill loop-pill drum-loop-btn"
                     data-drum-loop="2"
-                    title="Dobro (4π rad): cria as linhas da 2ª volta abaixo no mesmo ritmo"
+                    title="Dobro (2x): 2 voltas (cria as linhas abaixo no mesmo ritmo)"
                   >
-                    4π (2x)
+                    2x
                   </button>
                 </div>
               </div>
@@ -780,22 +784,55 @@
         </p>
 
         <div class="retro-modal-actions">
-          <button type="button" id="btn-save-modal-picker" class="live-io-btn io-primary modal-action-btn">
+          <button type="button" id="btn-save-modal-picker" class="live-io-btn cmd-btn-b2 modal-action-btn">
             📁 ESCOLHER ONDE SALVAR
           </button>
-          <button type="button" id="btn-save-modal-direct" class="live-io-btn io-load modal-action-btn">
+          <button type="button" id="btn-save-modal-direct" class="live-io-btn cmd-btn-b1 modal-action-btn">
             ⬇ BAIXAR DIRETO
           </button>
-          <button type="button" id="btn-save-modal-cancel" class="live-io-btn io-reset modal-cancel-btn">
+          <button type="button" id="btn-save-modal-cancel" class="live-io-btn cmd-btn-b1 modal-cancel-btn">
             CANCELAR
           </button>
         </div>
       </div>
     </div>
+
+    <!-- Banner Pop-up de Entrada (desbloqueia o som e inicia ao clicar em Entrar) -->
+    <div
+      id="welcome-modal"
+      class="retro-modal-backdrop welcome-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="welcome-modal-title"
+    >
+      <div class="retro-modal-card welcome-modal-card">
+        <div class="welcome-modal-header">
+          <h2 id="welcome-modal-title" class="welcome-modal-title">🍬 BALINHA BOARD</h2>
+        </div>
+
+        <div class="welcome-modal-body">
+          <p>
+            Balinha Board é um ambiente musical feito com vibe coding e de código aberto com sintetizadores, sequenciador e drum machine. É um projeto feito por diversão e para se divertir sem precisar baixar programas, ter equipamentos musicais ou até conhecimento de música. Roda bem em computador e celulares, apesar de que pode sofrer em alguns celulares menos potentes.
+          </p>
+          <p class="welcome-modal-author">
+            Feito por Caetany (<a
+              href="https://www.instagram.com/caetanyyy/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="welcome-ig-link"
+            >@caetanyyy</a>). Aceito feedbacks para melhorias :)
+          </p>
+        </div>
+
+        <button type="button" id="btn-welcome-enter" class="welcome-enter-btn">
+          ▶ ENTRAR
+        </button>
+      </div>
+    </div>
   </main>
 
-  <script defer src="sprites.js?v=20261230i"></script>
-  <script defer src="audio.js?v=20261230i"></script>
-  <script defer src="radar.js?v=20261230i"></script>
+  <script defer src="sprites.js?v=20261231a"></script>
+  <script defer src="audio.js?v=20261231a"></script>
+  <script defer src="radar.js?v=20261231a"></script>
 </body>
 </html>
