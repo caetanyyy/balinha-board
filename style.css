@@ -1837,13 +1837,15 @@ input[type='range'].bpm-range-slider::-moz-range-thumb {
 .step-pad.is-active {
   background: var(--active-synth-step-bg, var(--b1-active-bg));
   color: #ffffff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
   border-color: var(--active-synth-color, var(--border-light));
 }
 
 .step-pad.is-accent {
   background: var(--active-synth-accent-bg, var(--border-mid));
-  color: var(--gold-pixel);
-  border-color: var(--gold-pixel);
+  color: var(--active-synth-accent-text, #160d2e);
+  border-color: var(--active-synth-accent-text, #160d2e);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
   font-weight: bold;
 }
 

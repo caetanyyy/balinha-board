@@ -206,6 +206,7 @@
       id: 'default',
       name: 'Padrão',
       accent: null,
+      contrastText: null,
       panelBg: null,
       insetBg: null,
       borderDim: null,
@@ -215,6 +216,7 @@
       id: 'berry',
       name: 'Framboesa',
       accent: '#ff4da6',
+      contrastText: '#081f1a',
       panelBg: '#26081a',
       insetBg: '#190511',
       borderDim: '#6e194b',
@@ -224,6 +226,7 @@
       id: 'cyber',
       name: 'Ciano',
       accent: '#38ccff',
+      contrastText: '#26090e',
       panelBg: '#081d2b',
       insetBg: '#05131c',
       borderDim: '#1b5375',
@@ -233,6 +236,7 @@
       id: 'mint',
       name: 'Menta',
       accent: '#52f2a8',
+      contrastText: '#240718',
       panelBg: '#082419',
       insetBg: '#051710',
       borderDim: '#195e42',
@@ -242,6 +246,7 @@
       id: 'sunset',
       name: 'Solar',
       accent: '#ff9f43',
+      contrastText: '#0a1630',
       panelBg: '#261407',
       insetBg: '#1a0d04',
       borderDim: '#733e13',
@@ -251,6 +256,7 @@
       id: 'violet',
       name: 'Ametista',
       accent: '#b56eff',
+      contrastText: '#142107',
       panelBg: '#1b0b2b',
       insetBg: '#12071c',
       borderDim: '#522482',
@@ -263,6 +269,7 @@
       outer: '#ff4da6',
       inner: '#ffb3df',
       halo: '#6e1953',
+      contrastText: '#081f1a',
       fill: 'rgba(255, 77, 166, 0.25)',
       rootFill: '#ffeaf6',
     },
@@ -270,6 +277,7 @@
       outer: '#ffd580',
       inner: '#ffe6b3',
       halo: '#543f35',
+      contrastText: '#160d2e',
       fill: 'rgba(255, 213, 128, 0.25)',
       rootFill: '#fff6e8',
     },
@@ -277,6 +285,7 @@
       outer: '#3db8f5',
       inner: '#a8dfff',
       halo: '#1c4c78',
+      contrastText: '#260b08',
       fill: 'rgba(61, 184, 245, 0.25)',
       rootFill: '#e8f6ff',
     },
@@ -284,6 +293,7 @@
       outer: '#f08080',
       inner: '#ffc4c4',
       halo: '#4f2e35',
+      contrastText: '#08211e',
       fill: 'rgba(240, 128, 128, 0.25)',
       rootFill: '#fff2f2',
     },
@@ -6380,6 +6390,10 @@
       container.style.setProperty('--active-synth-color', curVis.outer);
       container.style.setProperty('--active-synth-step-bg', curVis.halo);
       container.style.setProperty('--active-synth-accent-bg', curVis.outer);
+      container.style.setProperty(
+        '--active-synth-accent-text',
+        curVis.contrastText || '#160d2e'
+      );
       container.dataset.synthColor = String(this.activeSynthIdx);
       container.dataset.steps = String(total);
       container.dataset.cols = String(cols);
@@ -6721,6 +6735,7 @@
           outer: themeDef.outer,
           inner: themeDef.inner,
           halo: themeDef.halo,
+          contrastText: themeDef.contrastText,
           fill: themeDef.fill,
           rootFill: themeDef.rootFill,
         };
@@ -6730,6 +6745,7 @@
         outer: pal.accent,
         inner: pal.accent,
         halo: pal.stepBg || base.halo,
+        contrastText: pal.contrastText || '#160d2e',
       };
     }
 
@@ -7079,6 +7095,10 @@
         editorShell.style.setProperty('--active-synth-color', vis.outer);
         editorShell.style.setProperty('--active-synth-step-bg', vis.halo);
         editorShell.style.setProperty('--active-synth-accent-bg', vis.outer);
+        editorShell.style.setProperty(
+          '--active-synth-accent-text',
+          vis.contrastText || '#160d2e'
+        );
         if (pal.panelBg) {
           editorShell.style.setProperty('--synth-panel-bg', pal.panelBg);
           editorShell.style.setProperty('--synth-inset-bg', pal.insetBg);
