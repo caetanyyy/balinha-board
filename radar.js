@@ -663,6 +663,10 @@
       this._ioFeedbackTimer = null;
       this._initialBootSource = 'factory';
 
+      this.undoStack = [];
+      this._lastStableUndoSnap = null;
+      this._isRestoringUndo = false;
+
       // Estado do Gravador Nativo (MediaRecorder) + Relógio Mestre PLL de Áudio + Confirmações
       this.recState = 'idle'; // 'idle' | 'countin' | 'recording'
       this.mediaRecorder = null;
@@ -698,6 +702,7 @@
       // Carrega automaticamente da URL (#set=...) ou do último Auto-Save no navegador (localStorage)
       this._loadInitialSavedOrSharedState();
       this._syncAudioDrumFromPlayScene();
+      this._lastStableUndoSnap = this._captureUndoSnapshotString();
 
       this.initCandyJarBackdrop();
       this.initGardenBackdrop();
@@ -1991,7 +1996,10 @@
       return builtScenes;
     }
 
-    applyLiveSetPayload(payload, { persistLocal = true, syncUI = true } = {}) {
+    applyLiveSetPayload(
+      payload,
+      { persistLocal = true, syncUI = true, restartNeedle = true } = {}
+    ) {
       const builtScenes = this._sanitizeAndBuildScenesFromPayload(payload);
       const g = payload.global || {};
 
@@ -2053,7 +2061,15 @@
         this.syncScaleOctaveSelectorsUI();
         this.rebuildScaleOrbits(false);
         this.warmActiveSynths();
-        this.restartAllCompassos();
+        if (restartNeedle) {
+          this.restartAllCompassos();
+        } else {
+          this.audio.cancelPendingLookahead();
+          this.targets = [];
+          for (let sIdx = 0; sIdx < 4; sIdx++) {
+            this.populateRhythmStepsForSynth(sIdx);
+          }
+        }
         this.syncThemeUI();
         this.syncScenePadsUI();
         this.syncActiveSynthUI();
@@ -2066,11 +2082,90 @@
       }
     }
 
+    _captureUndoSnapshotString() {
+      const payload = this.serializeLiveSetPayload();
+      delete payload.savedAt;
+      return JSON.stringify(payload);
+    }
+
+    syncUndoButtonUI() {
+      const btnUndo = document.getElementById('btn-undo');
+      if (!btnUndo) return;
+      const hasUndo =
+        this.undoStack.length > 0 ||
+        (this._autosaveTimer !== null &&
+          this._lastStableUndoSnap !== null &&
+          this._captureUndoSnapshotString() !== this._lastStableUndoSnap);
+      btnUndo.disabled = !hasUndo;
+    }
+
+    _commitUndoCheckpoint() {
+      if (this._isRestoringUndo) return;
+      const curSnap = this._captureUndoSnapshotString();
+      if (this._lastStableUndoSnap === null) {
+        this._lastStableUndoSnap = curSnap;
+        return;
+      }
+      if (curSnap !== this._lastStableUndoSnap) {
+        this.undoStack.push(this._lastStableUndoSnap);
+        if (this.undoStack.length > 30) {
+          this.undoStack.shift();
+        }
+        this._lastStableUndoSnap = curSnap;
+        this.syncUndoButtonUI();
+      }
+    }
+
+    undoLastAction() {
+      this._disarmClearConfirm();
+      this._disarmFactoryConfirm();
+
+      // Se havia uma edição recente ainda no debounce do autosave, desfaz direto p/ _lastStableUndoSnap!
+      let targetSnap = null;
+      const curSnap = this._captureUndoSnapshotString();
+      if (
+        this._autosaveTimer !== null &&
+        this._lastStableUndoSnap !== null &&
+        curSnap !== this._lastStableUndoSnap
+      ) {
+        clearTimeout(this._autosaveTimer);
+        this._autosaveTimer = null;
+        targetSnap = this._lastStableUndoSnap;
+      } else if (this.undoStack.length > 0) {
+        targetSnap = this.undoStack.pop();
+        this._lastStableUndoSnap = targetSnap;
+      }
+
+      if (!targetSnap) {
+        this.syncUndoButtonUI();
+        return;
+      }
+
+      try {
+        const payload = JSON.parse(targetSnap);
+        this._isRestoringUndo = true;
+        this.applyLiveSetPayload(payload, {
+          persistLocal: true,
+          syncUI: true,
+          restartNeedle: false,
+        });
+        this._lastStableUndoSnap = this._captureUndoSnapshotString();
+        this.syncUndoButtonUI();
+        this.showLiveIoFeedback('↶ AÇÃO DESFEITA!', 'ok', 2200);
+        this.audio.playUiClick(true);
+      } catch (_) {
+        this.showLiveIoFeedback('⚠ NÃO FOI POSSÍVEL DESFAZER', 'warn', 2400);
+      } finally {
+        this._isRestoringUndo = false;
+      }
+    }
+
     saveToLocalStorageNow() {
       if (this._autosaveTimer) {
         clearTimeout(this._autosaveTimer);
         this._autosaveTimer = null;
       }
+      this._commitUndoCheckpoint();
       try {
         const json = JSON.stringify(this.serializeLiveSetPayload());
         window.localStorage.setItem(LIVE_SET_STORAGE_KEY, json);
@@ -2087,6 +2182,7 @@
         this._autosaveTimer = null;
         this.saveToLocalStorageNow();
       }, 400);
+      this.syncUndoButtonUI();
     }
 
     _loadInitialSavedOrSharedState() {
@@ -7306,6 +7402,22 @@
         this.audio.playUiClick(true);
       });
 
+      const btnUndo = document.getElementById('btn-undo');
+      if (btnUndo) {
+        btnUndo.addEventListener('click', () => {
+          this.undoLastAction();
+        });
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+          const activeTag = document.activeElement ? document.activeElement.tagName : '';
+          if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+          e.preventDefault();
+          this.undoLastAction();
+        }
+      });
+
       const btnClear = document.getElementById('btn-clear');
       btnClear.addEventListener('click', () => {
         if (!this._confirmClearArmed) {
@@ -7461,6 +7573,7 @@
       this.syncThemeUI();
       this.updateScaleSummaryUI();
       this.syncAudioButtonState();
+      this.syncUndoButtonUI();
 
       if (this._initialBootSource === 'url') {
         this.showLiveIoFeedback('🔗 LIVE SET DO LINK CARREGADO!', 'ok', 3800);

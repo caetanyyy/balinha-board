@@ -347,8 +347,8 @@ body {
 }
 
 .cmd-block-control {
-  flex: 5.4 1 0;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  flex: 6.2 1 0;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   background: var(--b1-frame-bg);
   border-color: var(--b1-frame-border);
 }
@@ -379,7 +379,18 @@ body {
     inset -1px -1px 0 rgba(0, 0, 0, 0.45);
 }
 
-/* Bloco 1: Som, Pausar, Reiniciar, Limpar Tudo, Fábrica */
+.live-io-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.live-io-btn.cmd-btn-b1:disabled:hover {
+  background: var(--b1-bg);
+  border-color: var(--b1-border);
+  color: var(--b1-text);
+}
+
+/* Bloco 1: Som, Pausar, Reiniciar, Desfazer, Limpar Tudo, Fábrica */
 .live-io-btn.cmd-btn-b1 {
   background: var(--b1-bg);
   border-color: var(--b1-border);
@@ -2064,21 +2075,10 @@ input[type='range']::-moz-range-thumb {
     gap: 7px;
   }
 
-  /* Bloco 1 em 2 linhas amplas (3 botões na 1ª linha + 2 botões largos na 2ª linha) */
+  /* Bloco 1 em 2 linhas simétricas (3 botões em cima + 3 botões embaixo) */
   .cmd-block-control {
     flex: none;
-    grid-template-columns: repeat(6, 1fr);
-  }
-
-  .cmd-block-control .live-io-btn:nth-child(1),
-  .cmd-block-control .live-io-btn:nth-child(2),
-  .cmd-block-control .live-io-btn:nth-child(3) {
-    grid-column: span 2;
-  }
-
-  .cmd-block-control .live-io-btn:nth-child(4),
-  .cmd-block-control .live-io-btn:nth-child(5) {
-    grid-column: span 3;
+    grid-template-columns: repeat(3, 1fr);
   }
 
   .cmd-block-project {

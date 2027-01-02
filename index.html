@@ -22,7 +22,7 @@
     href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261231i" />
+  <link rel="stylesheet" href="style.css?v=20270101a" />
 </head>
 <body data-theme="flowers">
   <main class="console-shell">
@@ -30,7 +30,7 @@
       <h1>BALINHA BOARD</h1>
       <div class="header-io-wrap">
         <div class="top-command-deck" role="toolbar" aria-label="Controles gerais, gravação e gerenciamento do projeto">
-          <!-- Bloco 1: Controle Geral & Limpeza (Som, Pausar, Reiniciar, Limpar Tudo, Fábrica) -->
+          <!-- Bloco 1: Controle Geral & Limpeza (Som, Pausar, Reiniciar, Desfazer, Limpar Tudo, Fábrica) -->
           <div class="cmd-block cmd-block-control" role="group" aria-label="Controles de som, reprodução e limpeza">
             <button
               type="button"
@@ -55,6 +55,15 @@
               title="Reinicia todos os compassos do início (000° N) sem apagar padrões ou notas"
             >
               REINICIAR
+            </button>
+            <button
+              type="button"
+              id="btn-undo"
+              class="live-io-btn cmd-btn-b1"
+              title="Desfaz a última ação de edição (Ctrl+Z)"
+              disabled
+            >
+              ↶ DESFAZER
             </button>
             <button
               type="button"
@@ -1024,8 +1033,8 @@
     </div>
   </main>
 
-  <script defer src="sprites.js?v=20261231i"></script>
-  <script defer src="audio.js?v=20261231i"></script>
-  <script defer src="radar.js?v=20261231i"></script>
+  <script defer src="sprites.js?v=20270101a"></script>
+  <script defer src="audio.js?v=20270101a"></script>
+  <script defer src="radar.js?v=20270101a"></script>
 </body>
 </html>
