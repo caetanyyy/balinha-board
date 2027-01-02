@@ -56,7 +56,10 @@
   const ANGLE_QUANT_MASK = 4095;
   const AUDIO_LOOKAHEAD_SEC = 0.20;        // Janela de 200ms c/ relógio PLL p/ zero atraso no Android!
   const AUDIO_SAFETY_FLOOR_SEC = 0.005;    // Margem mínima de 5ms à frente do ponteiro da thread de áudio
-  const NUM_LIVE_SCENES = 4;
+  const MIN_LIVE_SCENES = 4;
+  const MAX_LIVE_SCENES = 10;
+  const MIN_SYNTHS = 4;
+  const MAX_SYNTHS = 10;
   const MAX_RECORDING_SECONDS = 300; // Limite seguro de 5 minutos (~5-6 MB) no celular/PC
   const LIVE_SET_STORAGE_KEY = 'balinha_board_liveset_v6';
 
@@ -123,6 +126,60 @@
       fill: '#ffd8ad',
       fillDim: '#ffb86c',
       rootFill: '#fff0db',
+    },
+    {
+      name: 'SYNTH 5',
+      tag: 'S5',
+      halo: '#4b2380',
+      outer: '#b56eff',
+      fill: '#e3c7ff',
+      fillDim: '#c78cff',
+      rootFill: '#f5ebff',
+    },
+    {
+      name: 'SYNTH 6',
+      tag: 'S6',
+      halo: '#801f33',
+      outer: '#ff5e78',
+      fill: '#ffc2cc',
+      fillDim: '#ff8599',
+      rootFill: '#ffe6ea',
+    },
+    {
+      name: 'SYNTH 7',
+      tag: 'S7',
+      halo: '#476b12',
+      outer: '#a8e838',
+      fill: '#dcff9e',
+      fillDim: '#bfff5e',
+      rootFill: '#f2ffd9',
+    },
+    {
+      name: 'SYNTH 8',
+      tag: 'S8',
+      halo: '#14666b',
+      outer: '#5ce1e6',
+      fill: '#bdf9fc',
+      fillDim: '#80edf2',
+      rootFill: '#e8feff',
+    },
+    {
+      name: 'SYNTH 9',
+      tag: 'S9',
+      halo: '#755911',
+      outer: '#ffd166',
+      fill: '#fff0bd',
+      fillDim: '#ffe08a',
+      rootFill: '#fffae6',
+    },
+    {
+      name: 'SYNTH 10',
+      tag: 'S10',
+      halo: '#7a1962',
+      outer: '#ff66d9',
+      fill: '#ffc2f0',
+      fillDim: '#ff8ce3',
+      rootFill: '#ffe8fa',
     },
   ];
 
@@ -605,7 +662,7 @@
       this.scenes = this._createDefaultScenes();
       this.playingSceneIdx = 0;
       this.editingSceneIdx = 0;
-      this.copyFromMode = false;
+      this.copyMode = null;
       this.queuedSceneIdx = null;
       this.queuedSwitchSwept = null;
       this.queuedNextTargets = null;
@@ -1073,6 +1130,79 @@
       ];
     }
 
+    _createEmptyFallbackScene(scIdx) {
+      const makeEmptyTracks = (len = 16) => ({
+        kick: new Array(len).fill(0),
+        snare: new Array(len).fill(0),
+        clap: new Array(len).fill(0),
+        ch: new Array(len).fill(0),
+        oh: new Array(len).fill(0),
+        rim: new Array(len).fill(0),
+      });
+      const sc = {
+        sceneIdx: scIdx,
+        synths: [
+          this._makeSynthState(0, {
+            enabled: true,
+            timbre: 'house_piano_chord',
+            volume: 0.85,
+            cutoff: 1.05,
+            echoSend: 0.30,
+            rhythmPresetKey: 'mel_house_prog',
+            baseSteps: 16,
+            melodyMotion: 'random_scale',
+            meanRadiansPerTarget: 0.90,
+          }),
+          this._makeSynthState(1, {
+            enabled: false,
+            timbre: 'moog_funk',
+            volume: 0.80,
+            cutoff: 1.0,
+            octaveShift: -1,
+            echoSend: 0.14,
+            rhythmPresetKey: 'contratempo',
+            baseSteps: 16,
+            melodyMotion: 'wave',
+            meanRadiansPerTarget: 1.15,
+          }),
+          this._makeSynthState(2, {
+            enabled: false,
+            timbre: 'solina_strings',
+            volume: 0.72,
+            cutoff: 1.05,
+            echoSend: 0.45,
+            rhythmPresetKey: 'pulso_4',
+            baseSteps: 8,
+            melodyMotion: 'arp_up',
+            meanRadiansPerTarget: 1.50,
+          }),
+          this._makeSynthState(3, {
+            enabled: false,
+            timbre: 'crystal_harp',
+            volume: 0.70,
+            cutoff: 1.10,
+            octaveShift: 1,
+            echoSend: 0.40,
+            rhythmPresetKey: 'contratempo',
+            baseSteps: 16,
+            melodyMotion: 'arp_up',
+            meanRadiansPerTarget: 1.40,
+          }),
+        ],
+        drumEnabled: true,
+        drumKit: '909',
+        drumVolume: 0.85,
+        drumPieceVolumes: this._makeDefaultDrumPieceVolumes(),
+        drumStyle: 'house_4x4',
+        drumBaseSteps: 16,
+        drumLoopFactor: 1,
+        drumSteps: 16,
+        drumTracks: makeEmptyTracks(16),
+      };
+      this.applyDrumPresetToScene(sc, sc.drumStyle);
+      return sc;
+    }
+
     cloneSceneInto(srcScene, destIdx) {
       const clonedSynths = srcScene.synths.map((s) => ({
         ...s,
@@ -1144,7 +1274,11 @@
     }
 
     getActiveSynth() {
-      return this.getEditScene().synths[this.activeSynthIdx];
+      const sc = this.getEditScene();
+      if (this.activeSynthIdx >= sc.synths.length) {
+        this.activeSynthIdx = Math.max(0, sc.synths.length - 1);
+      }
+      return sc.synths[this.activeSynthIdx];
     }
 
     // ========================================================================
@@ -1277,7 +1411,7 @@
 
       // 2. Pausa o som atual, limpa caudas de eco e posiciona no Preset selecionado desde o marco 000° N!
       const startSceneIdx = this.editingSceneIdx;
-      this.copyFromMode = false;
+      this.copyMode = null;
       this.config.paused = true;
       this.syncPauseButtonUI();
       this.audio.cancelPendingLookahead();
@@ -1830,16 +1964,30 @@
       }
 
       const builtScenes = [];
-      for (let scIdx = 0; scIdx < NUM_LIVE_SCENES; scIdx++) {
+      const targetSceneCount = Math.max(
+        MIN_LIVE_SCENES,
+        Math.min(MAX_LIVE_SCENES, payload.scenes.length)
+      );
+      for (let scIdx = 0; scIdx < targetSceneCount; scIdx++) {
+        const fbDefaultSc =
+          scIdx < MIN_LIVE_SCENES
+            ? fallbackScenes[scIdx]
+            : this._createEmptyFallbackScene(scIdx);
         const rawSc = payload.scenes[scIdx];
         if (!rawSc || typeof rawSc !== 'object') {
-          builtScenes.push(fallbackScenes[scIdx]);
+          builtScenes.push(fbDefaultSc);
           continue;
         }
 
         const builtSynths = [];
-        for (let sIdx = 0; sIdx < 4; sIdx++) {
-          const fbSyn = fallbackScenes[scIdx].synths[sIdx];
+        const targetCount = Array.isArray(rawSc.synths)
+          ? Math.max(MIN_SYNTHS, Math.min(MAX_SYNTHS, rawSc.synths.length))
+          : MIN_SYNTHS;
+        for (let sIdx = 0; sIdx < targetCount; sIdx++) {
+          const fbSyn =
+            sIdx < MIN_SYNTHS
+              ? fbDefaultSc.synths[sIdx]
+              : this._makeSynthState(sIdx, { enabled: false });
           const rs = Array.isArray(rawSc.synths) ? rawSc.synths[sIdx] : null;
           if (!rs || typeof rs !== 'object') {
             builtSynths.push(fbSyn);
@@ -1939,7 +2087,7 @@
           });
         }
 
-        const fbSc = fallbackScenes[scIdx];
+        const fbSc = fbDefaultSc;
         const drumBaseSteps = [4, 8, 16, 32].includes(Number(rawSc.drumBaseSteps))
           ? Number(rawSc.drumBaseSteps)
           : fbSc.drumBaseSteps;
@@ -2035,14 +2183,14 @@
 
       const activeIdx = parseInt(payload.activeSceneIdx, 10);
       const targetIdx =
-        Number.isInteger(activeIdx) && activeIdx >= 0 && activeIdx < NUM_LIVE_SCENES
+        Number.isInteger(activeIdx) && activeIdx >= 0 && activeIdx < builtScenes.length
           ? activeIdx
           : 0;
 
       this.scenes = builtScenes;
       this.playingSceneIdx = targetIdx;
       this.editingSceneIdx = targetIdx;
-      this.copyFromMode = false;
+      this.copyMode = null;
       this.queuedSceneIdx = null;
       this.queuedSwitchSwept = null;
       this.queuedNextTargets = null;
@@ -2066,7 +2214,8 @@
         } else {
           this.audio.cancelPendingLookahead();
           this.targets = [];
-          for (let sIdx = 0; sIdx < 4; sIdx++) {
+          const pCount = this.getPlayScene().synths.length;
+          for (let sIdx = 0; sIdx < pCount; sIdx++) {
             this.populateRhythmStepsForSynth(sIdx);
           }
         }
@@ -4730,24 +4879,14 @@
     // ========================================================================
     // TRANSIÇÃO DE LIVE SET SINCRONIZADA NO FIM DO COMPASSO DA DRUM MACHINE
     // ========================================================================
-    toggleCopyPresetMode() {
-      this.copyFromMode = !this.copyFromMode;
+    toggleCopyPresetMode(mode = 'from') {
+      const nextMode = this.copyMode === mode ? null : mode;
+      this.copyMode = nextMode;
       this.syncScenePadsUI();
-      this.audio.playUiClick(this.copyFromMode);
+      this.audio.playUiClick(Boolean(nextMode));
     }
 
-    copyPresetFromSourceIntoCurrent(srcIdx) {
-      const destIdx = this.editingSceneIdx;
-      this.copyFromMode = false;
-
-      if (srcIdx < 0 || srcIdx >= this.scenes.length || srcIdx === destIdx) {
-        this.syncScenePadsUI();
-        this.audio.playUiClick(false);
-        return;
-      }
-
-      this.cloneSceneInto(this.scenes[srcIdx], destIdx);
-
+    _afterSceneOverwritten(destIdx) {
       if (destIdx === this.playingSceneIdx) {
         this.audio.cancelPendingLookahead();
         this.lastScheduledDrumGlobalStep = this.lastDrumGlobalStep;
@@ -4772,6 +4911,20 @@
       this.syncActiveSynthUI();
       this.syncDrumSequencerUI();
       this.scheduleAutosave();
+    }
+
+    copyPresetFromSourceIntoCurrent(srcIdx) {
+      const destIdx = this.editingSceneIdx;
+      this.copyMode = null;
+
+      if (srcIdx < 0 || srcIdx >= this.scenes.length || srcIdx === destIdx) {
+        this.syncScenePadsUI();
+        this.audio.playUiClick(false);
+        return;
+      }
+
+      this.cloneSceneInto(this.scenes[srcIdx], destIdx);
+      this._afterSceneOverwritten(destIdx);
       this.showLiveIoFeedback(
         `✓ PRESET #${srcIdx + 1} COPIADO PARA O PRESET #${destIdx + 1}!`,
         'ok',
@@ -4780,12 +4933,104 @@
       this.audio.playUiClick(true);
     }
 
+    copyCurrentPresetIntoTarget(destIdx) {
+      const srcIdx = this.editingSceneIdx;
+      this.copyMode = null;
+
+      if (destIdx < 0 || destIdx >= this.scenes.length || destIdx === srcIdx) {
+        this.syncScenePadsUI();
+        this.audio.playUiClick(false);
+        return;
+      }
+
+      this.cloneSceneInto(this.scenes[srcIdx], destIdx);
+      this._afterSceneOverwritten(destIdx);
+      this.showLiveIoFeedback(
+        `✓ PRESET #${srcIdx + 1} COPIADO PARA O PRESET #${destIdx + 1}!`,
+        'ok',
+        2800
+      );
+      this.audio.playUiClick(true);
+    }
+
+    addLiveScene() {
+      if (this.scenes.length >= MAX_LIVE_SCENES) {
+        this.showLiveIoFeedback(
+          `⚠ MÁXIMO DE ${MAX_LIVE_SCENES} PRESETS ATINGIDO`,
+          'warn',
+          2600
+        );
+        this.audio.playUiClick(false);
+        return;
+      }
+      this.copyMode = null;
+      const newIdx = this.scenes.length;
+      const newSc = this._createEmptyFallbackScene(newIdx);
+      this.scenes.push(newSc);
+      this.editingSceneIdx = newIdx;
+      this.warmSceneAudio(newSc);
+      this.syncScenePadsUI();
+      this.syncActiveSynthUI();
+      this.syncDrumSequencerUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(true);
+      this.showLiveIoFeedback(`+ PRESET #${newIdx + 1} ADICIONADO!`, 'ok', 2200);
+    }
+
+    removeLiveScene(rmIdx) {
+      if (rmIdx < MIN_LIVE_SCENES || rmIdx >= this.scenes.length) return;
+      this.copyMode = null;
+      const wasPlayingRemoved = rmIdx === this.playingSceneIdx;
+      const wasQueuedRemoved = rmIdx === this.queuedSceneIdx;
+
+      this.scenes.splice(rmIdx, 1);
+      for (let i = 0; i < this.scenes.length; i++) {
+        this.scenes[i].sceneIdx = i;
+      }
+
+      if (wasPlayingRemoved) {
+        this.playingSceneIdx = Math.max(0, rmIdx - 1);
+        this.audio.cancelPendingLookahead();
+        this._syncAudioDrumFromPlayScene();
+        this.targets = [];
+        for (let s = 0; s < this.getPlayScene().synths.length; s++) {
+          this.seedSynthInitialState(s);
+        }
+      } else if (this.playingSceneIdx > rmIdx) {
+        this.playingSceneIdx--;
+      }
+
+      if (wasQueuedRemoved) {
+        this.queuedSceneIdx = null;
+        this.queuedSwitchSwept = null;
+        this.queuedNextTargets = null;
+        this.queuedNextDrumStepScheduled = -1;
+      } else if (this.queuedSceneIdx !== null && this.queuedSceneIdx > rmIdx) {
+        this.queuedSceneIdx--;
+      }
+
+      if (this.editingSceneIdx >= this.scenes.length) {
+        this.editingSceneIdx = this.scenes.length - 1;
+      } else if (this.editingSceneIdx > rmIdx) {
+        this.editingSceneIdx--;
+      }
+
+      this.syncScenePadsUI();
+      this.syncActiveSynthUI();
+      this.syncDrumSequencerUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(false);
+    }
+
     requestSceneSwitch(targetIdx) {
       if (targetIdx < 0 || targetIdx >= this.scenes.length) return;
 
-      // Se o botão "COPIAR PRESET" estiver armado: puxa o preset clicado para o preset atual sem sair dele!
-      if (this.copyFromMode) {
+      if (this.copyMode === 'from') {
         this.copyPresetFromSourceIntoCurrent(targetIdx);
+        return;
+      }
+      if (this.copyMode === 'to') {
+        this.copyCurrentPresetIntoTarget(targetIdx);
         return;
       }
 
@@ -4894,41 +5139,99 @@
     }
 
     syncScenePadsUI() {
-      document.querySelectorAll('.scene-square-btn').forEach((btn) => {
-        const idx = parseInt(btn.dataset.scene, 10);
-        const isPlaying = idx === this.playingSceneIdx;
-        const isQueued = idx === this.queuedSceneIdx;
-        const isEditing = idx === this.editingSceneIdx;
-        const isCopySource = this.copyFromMode && !isEditing;
+      const grid = document.getElementById('live-scenes-grid');
+      if (grid) {
+        grid.innerHTML = '';
+        for (let idx = 0; idx < this.scenes.length; idx++) {
+          const isPlaying = idx === this.playingSceneIdx;
+          const isQueued = idx === this.queuedSceneIdx;
+          const isEditing = idx === this.editingSceneIdx;
+          const isCopyOption = Boolean(this.copyMode) && !isEditing;
 
-        btn.classList.toggle('is-playing', isPlaying);
-        btn.classList.toggle('is-queued', isQueued);
-        btn.classList.toggle('is-editing', isEditing);
-        btn.classList.toggle('is-copy-source', isCopySource);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'scene-square-btn';
+          btn.dataset.scene = String(idx);
+          btn.classList.toggle('is-playing', isPlaying);
+          btn.classList.toggle('is-queued', isQueued);
+          btn.classList.toggle('is-editing', isEditing);
+          btn.classList.toggle('is-copy-source', isCopyOption);
 
-        const badge = btn.querySelector('[data-scene-badge]');
-        if (badge) {
-          if (this.copyFromMode) {
-            badge.textContent = isEditing
+          const numSpan = document.createElement('span');
+          numSpan.className = 'scene-sq-num';
+          numSpan.textContent = String(idx + 1);
+
+          const badgeSpan = document.createElement('span');
+          badgeSpan.className = 'scene-sq-state';
+          if (this.copyMode === 'from') {
+            badgeSpan.textContent = isEditing
               ? 'DESTINO'
               : `COPIAR → #${this.editingSceneIdx + 1}`;
+          } else if (this.copyMode === 'to') {
+            badgeSpan.textContent = isEditing
+              ? 'ORIGEM'
+              : `#${this.editingSceneIdx + 1} → AQUI`;
           } else if (isPlaying) {
-            badge.textContent = '● NO AR';
+            badgeSpan.textContent = '● NO AR';
           } else if (isQueued) {
-            badge.textContent = '⏳ NA FILA';
+            badgeSpan.textContent = '⏳ NA FILA';
           } else if (isEditing) {
-            badge.textContent = 'EDITANDO';
+            badgeSpan.textContent = 'EDITANDO';
           } else {
-            badge.textContent = 'PRONTO';
+            badgeSpan.textContent = 'PRONTO';
           }
+
+          btn.appendChild(numSpan);
+          btn.appendChild(badgeSpan);
+
+          if (idx >= MIN_LIVE_SCENES) {
+            const rmBtn = document.createElement('span');
+            rmBtn.className = 'scene-remove-btn';
+            rmBtn.title = `Remover Preset ${idx + 1}`;
+            rmBtn.setAttribute('role', 'button');
+            rmBtn.setAttribute('aria-label', `Remover Preset ${idx + 1}`);
+            rmBtn.textContent = '✕';
+            rmBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              this.removeLiveScene(idx);
+            });
+            btn.appendChild(rmBtn);
+          }
+
+          btn.addEventListener('click', () => {
+            this.audio.unlockOnGesture();
+            this.requestSceneSwitch(idx);
+            this.syncAudioButtonState();
+          });
+
+          grid.appendChild(btn);
         }
-      });
+
+        if (this.scenes.length < MAX_LIVE_SCENES) {
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.id = 'btn-add-scene';
+          addBtn.className = 'scene-add-btn';
+          addBtn.title = `Adicionar novo Preset (${this.scenes.length}/${MAX_LIVE_SCENES})`;
+          addBtn.innerHTML = '<span>+</span><span class="scene-add-sub">NOVO</span>';
+          addBtn.addEventListener('click', () => {
+            this.addLiveScene();
+          });
+          grid.appendChild(addBtn);
+        }
+      }
 
       const statusEl = document.getElementById('live-scene-status');
       if (statusEl) {
-        if (this.copyFromMode) {
+        if (this.copyMode === 'from') {
           statusEl.hidden = false;
           statusEl.textContent = `CLIQUE NO PRESET P/ COPIAR → #${
+            this.editingSceneIdx + 1
+          }`;
+          statusEl.classList.add('is-waiting');
+        } else if (this.copyMode === 'to') {
+          statusEl.hidden = false;
+          statusEl.textContent = `CLIQUE ONDE SALVAR CÓPIA DO #${
             this.editingSceneIdx + 1
           }`;
           statusEl.classList.add('is-waiting');
@@ -4945,12 +5248,18 @@
         }
       }
 
-      const btnCopy = document.getElementById('btn-copy-scene');
-      if (btnCopy) {
-        btnCopy.disabled = false;
-        btnCopy.style.opacity = '1';
-        btnCopy.classList.toggle('is-armed', this.copyFromMode);
-        btnCopy.textContent = this.copyFromMode ? '✕ CANCELAR' : 'COPIAR PRESET';
+      const btnCopyFrom = document.getElementById('btn-copy-from');
+      if (btnCopyFrom) {
+        const armed = this.copyMode === 'from';
+        btnCopyFrom.classList.toggle('is-armed', armed);
+        btnCopyFrom.textContent = armed ? '✕ CANCELAR' : 'COPIAR DE';
+      }
+
+      const btnCopyTo = document.getElementById('btn-copy-to');
+      if (btnCopyTo) {
+        const armed = this.copyMode === 'to';
+        btnCopyTo.classList.toggle('is-armed', armed);
+        btnCopyTo.textContent = armed ? '✕ CANCELAR' : 'COPIAR PARA';
       }
     }
 
@@ -5749,6 +6058,10 @@
         curSynth.loopFactor === 2 ? Math.floor(curSynth.baseSteps / cols) : -1;
 
       container.innerHTML = '';
+      const curVis = SYNTH_VISUALS[this.activeSynthIdx] || SYNTH_VISUALS[0];
+      container.style.setProperty('--active-synth-color', curVis.outer);
+      container.style.setProperty('--active-synth-step-bg', curVis.halo);
+      container.style.setProperty('--active-synth-accent-bg', curVis.outer);
       container.dataset.synthColor = String(this.activeSynthIdx);
       container.dataset.steps = String(total);
       container.dataset.cols = String(cols);
@@ -6055,27 +6368,165 @@
       }
     }
 
+    addSynthToEditScene() {
+      const sc = this.getEditScene();
+      if (sc.synths.length >= MAX_SYNTHS) {
+        this.showLiveIoFeedback(`⚠ MÁXIMO DE ${MAX_SYNTHS} SYNTHS POR PRESET ATINGIDO`, 'warn', 2600);
+        this.audio.playUiClick(false);
+        return;
+      }
+      const newIdx = sc.synths.length;
+      const newSynth = this._makeSynthState(newIdx, {
+        enabled: true,
+        timbre: 'super_pluck',
+        volume: 0.78,
+        cutoff: 1.05,
+        echoSend: 0.30,
+        rhythmPresetKey: 'contratempo',
+        baseSteps: 16,
+        melodyMotion: 'arp_up',
+        meanRadiansPerTarget: 1.25,
+      });
+      sc.synths.push(newSynth);
+      this.activeSynthIdx = newIdx;
+      this.audio.warmSynthPatch(newSynth);
+
+      if (this.isEditingLive()) {
+        this.populateRhythmStepsForSynth(newIdx);
+      } else if (this.queuedSceneIdx === this.editingSceneIdx) {
+        this.queuedNextTargets = null;
+      }
+
+      this.syncActiveSynthUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(true);
+      this.showLiveIoFeedback(`+ SYNTH ${newIdx + 1} ADICIONADO AO PRESET!`, 'ok', 2200);
+    }
+
+    removeSynthFromEditScene(sIdx) {
+      const sc = this.getEditScene();
+      if (sIdx < MIN_SYNTHS || sIdx >= sc.synths.length) return;
+      sc.synths.splice(sIdx, 1);
+      for (let i = 0; i < sc.synths.length; i++) {
+        sc.synths[i].synthIdx = i;
+      }
+      if (this.activeSynthIdx >= sc.synths.length) {
+        this.activeSynthIdx = sc.synths.length - 1;
+      } else if (this.activeSynthIdx > sIdx) {
+        this.activeSynthIdx--;
+      }
+
+      if (this.isEditingLive()) {
+        this.targets = this.targets.filter((t) => t.rhythmStep === null);
+        for (let i = 0; i < sc.synths.length; i++) {
+          this.populateRhythmStepsForSynth(i);
+        }
+      } else if (this.queuedSceneIdx === this.editingSceneIdx) {
+        this.queuedNextTargets = null;
+      }
+
+      this.syncActiveSynthUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(false);
+    }
+
+    renderSynthTabsBar() {
+      const bar = document.getElementById('synth-tabs-bar');
+      if (!bar) return;
+      const editScene = this.getEditScene();
+      if (this.activeSynthIdx >= editScene.synths.length) {
+        this.activeSynthIdx = Math.max(0, editScene.synths.length - 1);
+      }
+      const idx = this.activeSynthIdx;
+      bar.innerHTML = '';
+
+      editScene.synths.forEach((sObj, sIdx) => {
+        const vis = SYNTH_VISUALS[sIdx] || SYNTH_VISUALS[0];
+        const item = document.createElement('div');
+        item.className = 'synth-tab-item';
+        if (sIdx === idx) item.classList.add('is-selected');
+        if (!sObj.enabled) item.classList.add('is-disabled');
+        item.dataset.synth = String(sIdx);
+        item.style.setProperty('--active-synth-color', vis.outer);
+
+        const selBtn = document.createElement('button');
+        selBtn.type = 'button';
+        selBtn.className = 'synth-tab-select';
+        selBtn.dataset.synthSelect = String(sIdx);
+
+        const dot = document.createElement('span');
+        dot.className = 'synth-color-dot';
+        dot.style.background = vis.outer;
+        selBtn.appendChild(dot);
+        selBtn.appendChild(document.createTextNode(` SYNTH ${sIdx + 1}`));
+        selBtn.addEventListener('click', () => {
+          if (sIdx === this.activeSynthIdx) return;
+          this.activeSynthIdx = sIdx;
+          this.syncActiveSynthUI();
+          this.audio.playUiClick(true);
+        });
+
+        const pwrBtn = document.createElement('button');
+        pwrBtn.type = 'button';
+        pwrBtn.className = 'synth-tab-power';
+        pwrBtn.dataset.synthPower = String(sIdx);
+        pwrBtn.title = `Ligar/Desligar Synth ${sIdx + 1}`;
+        pwrBtn.textContent = sObj.enabled ? 'ON' : 'OFF';
+        pwrBtn.classList.toggle('is-on', sObj.enabled);
+        pwrBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.toggleSynthPower(sIdx);
+          this.scheduleAutosave();
+        });
+
+        item.appendChild(selBtn);
+        item.appendChild(pwrBtn);
+
+        if (sIdx >= MIN_SYNTHS) {
+          const rmBtn = document.createElement('button');
+          rmBtn.type = 'button';
+          rmBtn.className = 'synth-tab-remove';
+          rmBtn.title = `Remover Synth ${sIdx + 1}`;
+          rmBtn.textContent = '✕';
+          rmBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.removeSynthFromEditScene(sIdx);
+          });
+          item.appendChild(rmBtn);
+        }
+
+        bar.appendChild(item);
+      });
+
+      if (editScene.synths.length < MAX_SYNTHS) {
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.id = 'btn-add-synth';
+        addBtn.className = 'synth-add-btn';
+        addBtn.title = `Adicionar Synth (${editScene.synths.length}/${MAX_SYNTHS})`;
+        addBtn.textContent = '+';
+        addBtn.addEventListener('click', () => {
+          this.addSynthToEditScene();
+        });
+        bar.appendChild(addBtn);
+      }
+    }
+
     syncActiveSynthUI() {
       const editScene = this.getEditScene();
+      if (this.activeSynthIdx >= editScene.synths.length) {
+        this.activeSynthIdx = Math.max(0, editScene.synths.length - 1);
+      }
       const idx = this.activeSynthIdx;
       const syn = editScene.synths[idx];
+      const vis = SYNTH_VISUALS[idx] || SYNTH_VISUALS[0];
 
-      document.querySelectorAll('.synth-tab-item').forEach((item) => {
-        const sIdx = parseInt(item.dataset.synth, 10);
-        const sObj = editScene.synths[sIdx];
-        item.classList.toggle('is-selected', sIdx === idx);
-        item.classList.toggle('is-disabled', !sObj.enabled);
-
-        const pwrBtn = item.querySelector('.synth-tab-power');
-        if (pwrBtn) {
-          pwrBtn.textContent = sObj.enabled ? 'ON' : 'OFF';
-          pwrBtn.classList.toggle('is-on', sObj.enabled);
-        }
-      });
+      this.renderSynthTabsBar();
 
       const editorShell = document.getElementById('synth-editor-box');
       if (editorShell) {
         editorShell.dataset.synthIdx = String(idx);
+        editorShell.style.setProperty('--active-synth-color', vis.outer);
         editorShell.classList.toggle('synth-is-off', !syn.enabled);
       }
 
@@ -6548,20 +6999,17 @@
 
       this.syncScaleOctaveSelectorsUI();
 
-      // Live Set: 3 Quadradinhos de Preset + botão Copiar do Ativo
-      document.querySelectorAll('.scene-square-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const idx = parseInt(btn.dataset.scene, 10);
-          this.audio.unlockOnGesture();
-          this.requestSceneSwitch(idx);
-          this.syncAudioButtonState();
+      // Live Set: Quadradinhos dinâmicos de Preset + botões COPIAR DE / COPIAR PARA
+      const btnCopyFrom = document.getElementById('btn-copy-from');
+      if (btnCopyFrom) {
+        btnCopyFrom.addEventListener('click', () => {
+          this.toggleCopyPresetMode('from');
         });
-      });
-
-      const btnCopyScene = document.getElementById('btn-copy-scene');
-      if (btnCopyScene) {
-        btnCopyScene.addEventListener('click', () => {
-          this.toggleCopyPresetMode();
+      }
+      const btnCopyTo = document.getElementById('btn-copy-to');
+      if (btnCopyTo) {
+        btnCopyTo.addEventListener('click', () => {
+          this.toggleCopyPresetMode('to');
         });
       }
 
@@ -6739,24 +7187,7 @@
         }
       });
 
-      // 3 Abas de Synth
-      document.querySelectorAll('.synth-tab-select').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const idx = parseInt(btn.dataset.synthSelect, 10);
-          if (idx === this.activeSynthIdx) return;
-          this.activeSynthIdx = idx;
-          this.syncActiveSynthUI();
-          this.audio.playUiClick(true);
-        });
-      });
-
-      document.querySelectorAll('.synth-tab-power').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const idx = parseInt(btn.dataset.synthPower, 10);
-          this.toggleSynthPower(idx);
-        });
-      });
+      // Abas dinâmicas de Synth (4 a 10 synths) renderizadas por renderSynthTabsBar()
 
       const btnSynthEnable = document.getElementById('btn-synth-enable');
       btnSynthEnable.addEventListener('click', () => {
@@ -7597,7 +8028,9 @@
             t.closest('#btn-load-set') ||
             t.closest('#btn-share-set') ||
             t.closest('#btn-factory-set') ||
-            t.closest('#btn-copy-scene') ||
+            t.closest('#btn-copy-from') ||
+            t.closest('#btn-copy-to') ||
+            t.closest('#btn-add-scene') ||
             t.closest('.synth-tab-select') ||
             t.closest('.drum-sample-btn')
           ) {

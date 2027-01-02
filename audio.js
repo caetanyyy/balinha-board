@@ -185,7 +185,7 @@
 
       this.enabled = true;
       this.currentBeatHz = 2.0;
-      this.lastBassFreqBySynth = [110, 110, 110, 110];
+      this.lastBassFreqBySynth = new Array(10).fill(110);
 
       this.drumEnabled = true;
       this.drumKit = '909';
@@ -200,7 +200,7 @@
       this.maxVoices = this.isMobile ? 12 : 24;
       this.activeVoices = [];
       this.activeDrumSources = [];
-      this.synthLfos = [null, null, null, null];
+      this.synthLfos = new Array(10).fill(null);
       this.bakedDrums = {};
       this.bakingKits = new Set();
 
@@ -1315,7 +1315,7 @@
     }
 
     syncSynthLfo(sIdx, synthPatch) {
-      if (!this.ctx || sIdx < 0 || sIdx > 3 || !synthPatch) return null;
+      if (!this.ctx || sIdx < 0 || sIdx >= 10 || !synthPatch) return null;
       const depth = Math.max(0, Math.min(1, Number(synthPatch.lfoDepth) || 0));
       let lfo = this.synthLfos[sIdx];
 

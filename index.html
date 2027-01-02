@@ -22,7 +22,7 @@
     href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20270101a" />
+  <link rel="stylesheet" href="style.css?v=20270101c" />
 </head>
 <body data-theme="flowers">
   <main class="console-shell">
@@ -255,79 +255,36 @@
           </div>
         </section>
 
-        <!-- 1.5 LIVE SET: 4 QUADRADINHOS DE PRESET (3 Synths + Drum Machine c/ troca no fim do compasso) -->
+        <!-- 1.5 LIVE SET: PRESETS DINÂMICOS (4 PADRÕES ATÉ 10) + COPIAR DE / COPIAR PARA -->
         <section class="retro-card live-scenes-card" id="live-scenes-card" aria-label="Presets de Live Set">
           <div class="live-scenes-header">
             <span class="live-scenes-title">LIVE SET // PRESETS</span>
             <span id="live-scene-status" class="live-scene-status" hidden></span>
-            <button
-              type="button"
-              id="btn-copy-scene"
-              class="note-reset-btn copy-scene-btn"
-              title="Clique aqui e depois em outro quadradinho para puxar/copiar o conteúdo dele para o preset atual"
-            >
-              COPIAR PRESET
-            </button>
+            <div class="live-copy-actions">
+              <button
+                type="button"
+                id="btn-copy-from"
+                class="note-reset-btn copy-scene-btn"
+                title="Estando no preset atual, clique aqui e depois no preset que você quer puxar/copiar para cá"
+              >
+                COPIAR DE
+              </button>
+              <button
+                type="button"
+                id="btn-copy-to"
+                class="note-reset-btn copy-scene-btn"
+                title="Clique aqui e depois no preset de destino que receberá uma cópia do preset atual"
+              >
+                COPIAR PARA
+              </button>
+            </div>
           </div>
-          <div class="live-scenes-grid" role="tablist" aria-label="Quadradinhos de Preset 1 a 4">
-            <button type="button" class="scene-square-btn is-playing is-editing" data-scene="0">
-              <span class="scene-sq-num">1</span>
-              <span class="scene-sq-state" data-scene-badge="0">● NO AR</span>
-            </button>
-            <button type="button" class="scene-square-btn" data-scene="1">
-              <span class="scene-sq-num">2</span>
-              <span class="scene-sq-state" data-scene-badge="1">PRONTO</span>
-            </button>
-            <button type="button" class="scene-square-btn" data-scene="2">
-              <span class="scene-sq-num">3</span>
-              <span class="scene-sq-state" data-scene-badge="2">PRONTO</span>
-            </button>
-            <button type="button" class="scene-square-btn" data-scene="3">
-              <span class="scene-sq-num">4</span>
-              <span class="scene-sq-state" data-scene-badge="3">PRONTO</span>
-            </button>
-          </div>
+          <div id="live-scenes-grid" class="live-scenes-grid" role="tablist" aria-label="Quadradinhos de Preset"></div>
         </section>
 
-        <!-- 2. AS 4 ABINHAS DE SYNTH + CONTROLES INDIVIDUAIS DE TIMBRE, RITMO E POSIÇÃO -->
+        <!-- 2. ABINHAS DE SYNTH DINÂMICAS (4 PADRÕES ATÉ 10) + CONTROLES INDIVIDUAIS -->
         <section class="retro-card synth-multi-card">
-          <div class="synth-tabs-bar" role="tablist" aria-label="Abas dos 4 Synths">
-            <div class="synth-tab-item synth-c0 is-selected" data-synth="0">
-              <button type="button" class="synth-tab-select" data-synth-select="0">
-                <span class="synth-color-dot dot-0"></span> SYNTH 1
-              </button>
-              <button type="button" class="synth-tab-power is-on" data-synth-power="0" title="Ligar/Desligar Synth 1">
-                ON
-              </button>
-            </div>
-
-            <div class="synth-tab-item synth-c1" data-synth="1">
-              <button type="button" class="synth-tab-select" data-synth-select="1">
-                <span class="synth-color-dot dot-1"></span> SYNTH 2
-              </button>
-              <button type="button" class="synth-tab-power is-on" data-synth-power="1" title="Ligar/Desligar Synth 2">
-                ON
-              </button>
-            </div>
-
-            <div class="synth-tab-item synth-c2 is-disabled" data-synth="2">
-              <button type="button" class="synth-tab-select" data-synth-select="2">
-                <span class="synth-color-dot dot-2"></span> SYNTH 3
-              </button>
-              <button type="button" class="synth-tab-power" data-synth-power="2" title="Ligar/Desligar Synth 3">
-                OFF
-              </button>
-            </div>
-
-            <div class="synth-tab-item synth-c3 is-disabled" data-synth="3">
-              <button type="button" class="synth-tab-select" data-synth-select="3">
-                <span class="synth-color-dot dot-3"></span> SYNTH 4
-              </button>
-              <button type="button" class="synth-tab-power" data-synth-power="3" title="Ligar/Desligar Synth 4">
-                OFF
-              </button>
-            </div>
-          </div>
+          <div id="synth-tabs-bar" class="synth-tabs-bar" role="tablist" aria-label="Abas dos Synths"></div>
 
           <!-- Painel Individual do Synth Selecionado -->
           <div id="synth-editor-box" class="synth-editor-box" data-synth-idx="0">
@@ -342,7 +299,7 @@
                 type="button"
                 id="btn-synth-clear"
                 class="retro-btn action-plum synth-clear-btn"
-                title="Clique: limpa os passos deste Synth | Botão direito: limpa os 4 Synths"
+                title="Clique: limpa os passos deste Synth | Botão direito: limpa todos os Synths"
               >
                 LIMPAR
               </button>
@@ -1033,8 +990,8 @@
     </div>
   </main>
 
-  <script defer src="sprites.js?v=20270101a"></script>
-  <script defer src="audio.js?v=20270101a"></script>
-  <script defer src="radar.js?v=20270101a"></script>
+  <script defer src="sprites.js?v=20270101c"></script>
+  <script defer src="audio.js?v=20270101c"></script>
+  <script defer src="radar.js?v=20270101c"></script>
 </body>
 </html>
