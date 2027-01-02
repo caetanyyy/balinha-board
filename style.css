@@ -1982,8 +1982,8 @@ input[type='range'].bpm-range-slider::-moz-range-thumb {
 }
 
 .drum-step-grid .drum-pad.is-active {
-  background: var(--b1-active-bg);
-  border-color: var(--border-light);
+  background: var(--drum-step-bg, var(--b1-active-bg));
+  border-color: var(--drum-accent, var(--border-light));
   color: #ffffff;
 }
 
@@ -1991,6 +1991,33 @@ input[type='range'].bpm-range-slider::-moz-range-thumb {
   background: var(--drum-accent-bg, #c75320);
   border-color: var(--gold-pixel);
   color: var(--gold-pixel);
+}
+
+/* Drum Machine recebe a paleta customizada do Preset ativo */
+#drum-machine-card.has-custom-palette {
+  background: var(--drum-panel-bg, var(--bg-panel));
+  border-color: var(--drum-accent, var(--border-mid));
+}
+
+#drum-machine-card.has-custom-palette .card-title {
+  color: var(--drum-accent, var(--pink-pastel));
+}
+
+#drum-machine-card.has-custom-palette .drum-selectors-row,
+#drum-machine-card.has-custom-palette .drum-size-bar,
+#drum-machine-card.has-custom-palette .drum-sample-bar,
+#drum-machine-card.has-custom-palette .drum-piece-vol-cell,
+#drum-machine-card.has-custom-palette .drum-vol-inline {
+  background: var(--drum-inset-bg, var(--surface-inset));
+  border-color: var(--drum-border-dim, var(--border-inner));
+}
+
+#drum-machine-card.has-custom-palette .drum-sample-btn.active,
+#drum-machine-card.has-custom-palette .drum-size-btn.active,
+#drum-machine-card.has-custom-palette .drum-loop-btn.active {
+  background: var(--drum-step-bg, var(--b1-active-bg));
+  border-color: var(--drum-accent, var(--border-light));
+  color: #ffffff;
 }
 
 /* Controles de Sorteio e Sliders */

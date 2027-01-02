@@ -258,6 +258,37 @@
     },
   };
 
+  const THEME_DEFAULT_VISUAL = {
+    flowers: {
+      outer: '#ff4da6',
+      inner: '#ffb3df',
+      halo: '#6e1953',
+      fill: 'rgba(255, 77, 166, 0.25)',
+      rootFill: '#ffeaf6',
+    },
+    candies: {
+      outer: '#ffd580',
+      inner: '#ffe6b3',
+      halo: '#543f35',
+      fill: 'rgba(255, 213, 128, 0.25)',
+      rootFill: '#fff6e8',
+    },
+    sharks: {
+      outer: '#3db8f5',
+      inner: '#a8dfff',
+      halo: '#1c4c78',
+      fill: 'rgba(61, 184, 245, 0.25)',
+      rootFill: '#e8f6ff',
+    },
+    worms: {
+      outer: '#f08080',
+      inner: '#ffc4c4',
+      halo: '#4f2e35',
+      fill: 'rgba(240, 128, 128, 0.25)',
+      rootFill: '#fff2f2',
+    },
+  };
+
   // Nos presets dos Synths: 0 = silêncio, 1 = Nota Única (●), 2 = Acorde na Escala (◆)
   // Quando "semitones" é definido, cada passo ativo já vem preenchido com uma nota fixa da escala!
   const RHYTHM_PRESETS = {
@@ -5037,6 +5068,7 @@
       const sc = this.getEditScene();
       sc.colorPalette = CUSTOM_PALETTES[paletteId] ? paletteId : 'default';
       this.syncScenePadsUI();
+      this.syncDrumSequencerUI();
       this.scheduleAutosave();
       this.audio.playUiClick(true);
     }
@@ -5072,7 +5104,10 @@
 
             const chip = document.createElement('span');
             chip.className = 'palette-swatch-chip';
-            chip.style.background = pal.accent || 'var(--magenta-neon)';
+            const themeDef =
+              THEME_DEFAULT_VISUAL[this.config.themeMode] ||
+              THEME_DEFAULT_VISUAL.flowers;
+            chip.style.background = pal.accent || themeDef.outer;
             btn.appendChild(chip);
             btn.appendChild(document.createTextNode(pal.name));
 
@@ -6227,6 +6262,12 @@
           gardenTitle.textContent = 'JARDIM DAS FLORZINHAS';
         }
       }
+
+      if (this.scenes && this.scenes.length) {
+        this.syncScenePadsUI();
+        this.syncActiveSynthUI();
+        this.syncDrumSequencerUI();
+      }
     }
 
     updateScaleSummaryUI() {
@@ -6597,6 +6638,28 @@
     syncDrumSequencerUI() {
       const sc = this.getEditScene();
 
+      const drumCard = document.getElementById('drum-machine-card');
+      if (drumCard) {
+        const pal =
+          CUSTOM_PALETTES[sc.colorPalette || 'default'] ||
+          CUSTOM_PALETTES.default;
+        if (pal.panelBg) {
+          drumCard.style.setProperty('--drum-accent', pal.accent);
+          drumCard.style.setProperty('--drum-panel-bg', pal.panelBg);
+          drumCard.style.setProperty('--drum-inset-bg', pal.insetBg);
+          drumCard.style.setProperty('--drum-border-dim', pal.borderDim);
+          drumCard.style.setProperty('--drum-step-bg', pal.stepBg);
+          drumCard.classList.add('has-custom-palette');
+        } else {
+          drumCard.style.removeProperty('--drum-accent');
+          drumCard.style.removeProperty('--drum-panel-bg');
+          drumCard.style.removeProperty('--drum-inset-bg');
+          drumCard.style.removeProperty('--drum-border-dim');
+          drumCard.style.removeProperty('--drum-step-bg');
+          drumCard.classList.remove('has-custom-palette');
+        }
+      }
+
       const btnDrumToggle = document.getElementById('btn-drum-toggle');
       if (btnDrumToggle) {
         btnDrumToggle.textContent = sc.drumEnabled ? 'ON' : 'OFF';
@@ -6647,9 +6710,21 @@
 
     _getEffectiveSynthVisual(synth, sIdx) {
       const base = SYNTH_VISUALS[sIdx] || SYNTH_VISUALS[0];
+      const themeDef =
+        THEME_DEFAULT_VISUAL[this.config.themeMode] ||
+        THEME_DEFAULT_VISUAL.flowers;
       const palId = (synth && synth.colorPalette) || 'default';
       const pal = CUSTOM_PALETTES[palId];
-      if (!pal || !pal.accent) return base;
+      if (!pal || !pal.accent) {
+        return {
+          ...base,
+          outer: themeDef.outer,
+          inner: themeDef.inner,
+          halo: themeDef.halo,
+          fill: themeDef.fill,
+          rootFill: themeDef.rootFill,
+        };
+      }
       return {
         ...base,
         outer: pal.accent,
@@ -6805,8 +6880,10 @@
 
             const chip = document.createElement('span');
             chip.className = 'palette-swatch-chip';
-            chip.style.background =
-              pal.accent || (SYNTH_VISUALS[this.activeSynthIdx] || SYNTH_VISUALS[0]).outer;
+            const themeDef =
+              THEME_DEFAULT_VISUAL[this.config.themeMode] ||
+              THEME_DEFAULT_VISUAL.flowers;
+            chip.style.background = pal.accent || themeDef.outer;
             btn.appendChild(chip);
             btn.appendChild(document.createTextNode(pal.name));
 
