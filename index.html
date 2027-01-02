@@ -22,7 +22,7 @@
     href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20270101c" />
+  <link rel="stylesheet" href="style.css?v=20270101d" />
 </head>
 <body data-theme="flowers">
   <main class="console-shell">
@@ -255,35 +255,59 @@
           </div>
         </section>
 
-        <!-- 1.5 LIVE SET: PRESETS DINÂMICOS (4 PADRÕES ATÉ 10) + COPIAR DE / COPIAR PARA -->
+        <!-- 1.5 LIVE SET: PRESETS DINÂMICOS (4 PADRÕES ATÉ 12) + MENU HORIZONTAL -->
         <section class="retro-card live-scenes-card" id="live-scenes-card" aria-label="Presets de Live Set">
           <div class="live-scenes-header">
             <span class="live-scenes-title">LIVE SET // PRESETS</span>
             <span id="live-scene-status" class="live-scene-status" hidden></span>
-            <div class="live-copy-actions">
-              <button
-                type="button"
-                id="btn-copy-from"
-                class="note-reset-btn copy-scene-btn"
-                title="Estando no preset atual, clique aqui e depois no preset que você quer puxar/copiar para cá"
-              >
-                COPIAR DE
-              </button>
-              <button
-                type="button"
-                id="btn-copy-to"
-                class="note-reset-btn copy-scene-btn"
-                title="Clique aqui e depois no preset de destino que receberá uma cópia do preset atual"
-              >
-                COPIAR PARA
-              </button>
+          </div>
+
+          <div class="item-action-toolbar" role="toolbar" aria-label="Ações de Preset">
+            <button type="button" id="btn-add-scene" class="note-reset-btn toolbar-act-btn" title="Adicionar novo Preset (máx 12)">+ ADICIONAR</button>
+            <button type="button" id="btn-remove-scene" class="note-reset-btn toolbar-act-btn" title="Remover um Preset adicionado (os 4 padrões são fixos)">✕ REMOVER</button>
+            <button type="button" id="btn-copy-from" class="note-reset-btn toolbar-act-btn" title="Puxa o conteúdo de outro Preset para o atual">COPIAR DE</button>
+            <button type="button" id="btn-copy-to" class="note-reset-btn toolbar-act-btn" title="Copia o Preset atual para outro Preset">COPIAR PARA</button>
+            <button type="button" id="btn-rename-scene" class="note-reset-btn toolbar-act-btn" title="Renomear Preset selecionado">✎ RENOMEAR</button>
+            <button type="button" id="btn-color-scene" class="note-reset-btn toolbar-act-btn" title="Escolher paleta de cor do Preset selecionado">🎨 COR</button>
+          </div>
+
+          <div id="scene-meta-drawer" class="meta-edit-drawer" hidden>
+            <div id="scene-rename-row" class="meta-rename-row" hidden>
+              <input type="text" id="input-scene-name" class="meta-name-input" maxlength="14" placeholder="Nome do Preset..." autocomplete="off" />
+              <button type="button" id="btn-scene-name-ok" class="note-reset-btn meta-ok-btn">OK</button>
+            </div>
+            <div id="scene-color-row" class="meta-palette-row" hidden>
+              <span class="meta-pal-label">PALETA:</span>
+              <div id="scene-palette-swatches" class="meta-palette-swatches"></div>
             </div>
           </div>
+
           <div id="live-scenes-grid" class="live-scenes-grid" role="tablist" aria-label="Quadradinhos de Preset"></div>
         </section>
 
-        <!-- 2. ABINHAS DE SYNTH DINÂMICAS (4 PADRÕES ATÉ 10) + CONTROLES INDIVIDUAIS -->
+        <!-- 2. ABINHAS DE SYNTH DINÂMICAS (4 PADRÕES ATÉ 12) + MENU HORIZONTAL -->
         <section class="retro-card synth-multi-card">
+          <div class="item-action-toolbar synth-toolbar" role="toolbar" aria-label="Ações de Synth">
+            <button type="button" id="btn-add-synth" class="note-reset-btn toolbar-act-btn" title="Adicionar novo Synth (máx 12)">+ ADICIONAR</button>
+            <button type="button" id="btn-remove-synth" class="note-reset-btn toolbar-act-btn" title="Remover um Synth adicionado (os 4 padrões são fixos)">✕ REMOVER</button>
+            <button type="button" id="btn-copy-synth-from" class="note-reset-btn toolbar-act-btn" title="Puxa as configurações e ritmo de outro Synth para o atual">COPIAR DE</button>
+            <button type="button" id="btn-copy-synth-to" class="note-reset-btn toolbar-act-btn" title="Copia o Synth atual para outro Synth">COPIAR PARA</button>
+            <button type="button" id="btn-rename-synth" class="note-reset-btn toolbar-act-btn" title="Renomear Synth selecionado">✎ RENOMEAR</button>
+            <button type="button" id="btn-color-synth" class="note-reset-btn toolbar-act-btn" title="Escolher paleta de cor da interface do Synth selecionado">🎨 COR</button>
+          </div>
+          <div id="synth-action-status" class="live-scene-status synth-action-status" hidden></div>
+
+          <div id="synth-meta-drawer" class="meta-edit-drawer" hidden>
+            <div id="synth-rename-row" class="meta-rename-row" hidden>
+              <input type="text" id="input-synth-name" class="meta-name-input" maxlength="14" placeholder="Nome do Synth..." autocomplete="off" />
+              <button type="button" id="btn-synth-name-ok" class="note-reset-btn meta-ok-btn">OK</button>
+            </div>
+            <div id="synth-color-row" class="meta-palette-row" hidden>
+              <span class="meta-pal-label">PALETA:</span>
+              <div id="synth-palette-swatches" class="meta-palette-swatches"></div>
+            </div>
+          </div>
+
           <div id="synth-tabs-bar" class="synth-tabs-bar" role="tablist" aria-label="Abas dos Synths"></div>
 
           <!-- Painel Individual do Synth Selecionado -->
@@ -990,8 +1014,8 @@
     </div>
   </main>
 
-  <script defer src="sprites.js?v=20270101c"></script>
-  <script defer src="audio.js?v=20270101c"></script>
-  <script defer src="radar.js?v=20270101c"></script>
+  <script defer src="sprites.js?v=20270101d"></script>
+  <script defer src="audio.js?v=20270101d"></script>
+  <script defer src="radar.js?v=20270101d"></script>
 </body>
 </html>

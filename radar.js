@@ -57,9 +57,9 @@
   const AUDIO_LOOKAHEAD_SEC = 0.20;        // Janela de 200ms c/ relógio PLL p/ zero atraso no Android!
   const AUDIO_SAFETY_FLOOR_SEC = 0.005;    // Margem mínima de 5ms à frente do ponteiro da thread de áudio
   const MIN_LIVE_SCENES = 4;
-  const MAX_LIVE_SCENES = 10;
+  const MAX_LIVE_SCENES = 12;
   const MIN_SYNTHS = 4;
-  const MAX_SYNTHS = 10;
+  const MAX_SYNTHS = 12;
   const MAX_RECORDING_SECONDS = 300; // Limite seguro de 5 minutos (~5-6 MB) no celular/PC
   const LIVE_SET_STORAGE_KEY = 'balinha_board_liveset_v6';
 
@@ -181,7 +181,82 @@
       fillDim: '#ff8ce3',
       rootFill: '#ffe8fa',
     },
+    {
+      name: 'SYNTH 11',
+      tag: 'S11',
+      halo: '#6e2e14',
+      outer: '#ff7f50',
+      fill: '#ffcbb8',
+      fillDim: '#ff9e7a',
+      rootFill: '#ffece6',
+    },
+    {
+      name: 'SYNTH 12',
+      tag: 'S12',
+      halo: '#244780',
+      outer: '#6699ff',
+      fill: '#c2d6ff',
+      fillDim: '#8cb3ff',
+      rootFill: '#ebf0ff',
+    },
   ];
+
+  const CUSTOM_PALETTES = {
+    default: {
+      id: 'default',
+      name: 'Padrão',
+      accent: null,
+      panelBg: null,
+      insetBg: null,
+      borderDim: null,
+      stepBg: null,
+    },
+    berry: {
+      id: 'berry',
+      name: 'Framboesa',
+      accent: '#ff4da6',
+      panelBg: '#26081a',
+      insetBg: '#190511',
+      borderDim: '#6e194b',
+      stepBg: '#7a1953',
+    },
+    cyber: {
+      id: 'cyber',
+      name: 'Ciano',
+      accent: '#38ccff',
+      panelBg: '#081d2b',
+      insetBg: '#05131c',
+      borderDim: '#1b5375',
+      stepBg: '#12547d',
+    },
+    mint: {
+      id: 'mint',
+      name: 'Menta',
+      accent: '#52f2a8',
+      panelBg: '#082419',
+      insetBg: '#051710',
+      borderDim: '#195e42',
+      stepBg: '#126342',
+    },
+    sunset: {
+      id: 'sunset',
+      name: 'Solar',
+      accent: '#ff9f43',
+      panelBg: '#261407',
+      insetBg: '#1a0d04',
+      borderDim: '#733e13',
+      stepBg: '#854612',
+    },
+    violet: {
+      id: 'violet',
+      name: 'Ametista',
+      accent: '#b56eff',
+      panelBg: '#1b0b2b',
+      insetBg: '#12071c',
+      borderDim: '#522482',
+      stepBg: '#5a2394',
+    },
+  };
 
   // Nos presets dos Synths: 0 = silêncio, 1 = Nota Única (●), 2 = Acorde na Escala (◆)
   // Quando "semitones" é definido, cada passo ativo já vem preenchido com uma nota fixa da escala!
@@ -662,7 +737,14 @@
       this.scenes = this._createDefaultScenes();
       this.playingSceneIdx = 0;
       this.editingSceneIdx = 0;
-      this.copyMode = null;
+      this.copyMode = null; // null | 'from' | 'to' | 'remove'
+      this.sceneRemoveCandidate = null;
+      this.synthActionMode = null; // null | 'copy_from' | 'copy_to' | 'remove'
+      this.synthRemoveCandidate = null;
+      this.sceneDrawerTab = null; // null | 'rename' | 'color'
+      this.synthDrawerTab = null; // null | 'rename' | 'color'
+      this._bgAudioTimer = null;
+      this._bgLastPerfMs = 0;
       this.queuedSceneIdx = null;
       this.queuedSwitchSwept = null;
       this.queuedNextTargets = null;
@@ -824,6 +906,8 @@
       return {
         synthIdx,
         enabled: Boolean(opts.enabled),
+        customName: typeof opts.customName === 'string' ? opts.customName.slice(0, 14) : '',
+        colorPalette: CUSTOM_PALETTES[opts.colorPalette] ? opts.colorPalette : 'default',
         timbre: opts.timbre || 'house_piano_chord',
         volume: opts.volume ?? 0.85,
         cutoff: opts.cutoff ?? 1.0,
@@ -1141,6 +1225,8 @@
       });
       const sc = {
         sceneIdx: scIdx,
+        customName: '',
+        colorPalette: 'default',
         synths: [
           this._makeSynthState(0, {
             enabled: true,
@@ -1224,6 +1310,8 @@
       });
       this.scenes[destIdx] = {
         sceneIdx: destIdx,
+        customName: srcScene.customName || '',
+        colorPalette: srcScene.colorPalette || 'default',
         synths: clonedSynths,
         drumEnabled: srcScene.drumEnabled,
         drumKit: srcScene.drumKit,
@@ -1607,9 +1695,13 @@
         activeSceneIdx: this.playingSceneIdx,
         scenes: this.scenes.map((sc, scIdx) => ({
           sceneIdx: scIdx,
+          customName: sc.customName || '',
+          colorPalette: sc.colorPalette || 'default',
           synths: sc.synths.map((s, sIdx) => ({
             synthIdx: sIdx,
             enabled: Boolean(s.enabled),
+            customName: s.customName || '',
+            colorPalette: s.colorPalette || 'default',
             timbre: s.timbre,
             volume: Number(s.volume.toFixed(3)),
             cutoff: Number(s.cutoff.toFixed(3)),
@@ -1736,6 +1828,8 @@
                 (s.lfoTargets && s.lfoTargets.release ? 128 : 0) |
                 (s.lfoTargets && s.lfoTargets.gate ? 256 : 0),
             ],
+            s.customName || '',
+            s.colorPalette || 'default',
           ];
         });
         const trackStrs = DRUM_SAMPLES.map((k) =>
@@ -1762,6 +1856,8 @@
             trackStrs,
             pieceVolArr,
           ],
+          sc.customName || '',
+          sc.colorPalette || 'default',
         ];
       });
 
@@ -1870,6 +1966,8 @@
               gate: Boolean(lfoMask & 256),
             },
             spawnMode: resolveDict(modeList, sa[5], 'rhythm'),
+            customName: typeof sa[17] === 'string' ? sa[17].slice(0, 14) : '',
+            colorPalette: CUSTOM_PALETTES[sa[18]] ? sa[18] : 'default',
             rhythmPresetKey: resolveDict(rhythmList, sa[6], 'mel_house_prog'),
             baseSteps,
             loopFactor,
@@ -1903,6 +2001,8 @@
 
         return {
           sceneIdx: scIdx,
+          customName: typeof scTuple[2] === 'string' ? scTuple[2].slice(0, 14) : '',
+          colorPalette: CUSTOM_PALETTES[scTuple[3]] ? scTuple[3] : 'default',
           synths,
           drumEnabled: Boolean(dArr[0]),
           drumKit: resolveDict(kitList, dArr[1], '909'),
@@ -2034,6 +2134,9 @@
           builtSynths.push({
             synthIdx: sIdx,
             enabled: Boolean(rs.enabled),
+            customName:
+              typeof rs.customName === 'string' ? rs.customName.trim().slice(0, 14) : '',
+            colorPalette: CUSTOM_PALETTES[rs.colorPalette] ? rs.colorPalette : 'default',
             timbre: validTimbres.has(rs.timbre) ? rs.timbre : fbSyn.timbre,
             volume: clampNum(rs.volume, 0, 1.2, fbSyn.volume),
             cutoff: clampNum(rs.cutoff, 0.3, 2.2, fbSyn.cutoff),
@@ -2127,6 +2230,9 @@
 
         builtScenes.push({
           sceneIdx: scIdx,
+          customName:
+            typeof rawSc.customName === 'string' ? rawSc.customName.trim().slice(0, 14) : '',
+          colorPalette: CUSTOM_PALETTES[rawSc.colorPalette] ? rawSc.colorPalette : 'default',
           synths: builtSynths,
           drumEnabled:
             rawSc.drumEnabled !== undefined ? Boolean(rawSc.drumEnabled) : fbSc.drumEnabled,
@@ -2191,6 +2297,9 @@
       this.playingSceneIdx = targetIdx;
       this.editingSceneIdx = targetIdx;
       this.copyMode = null;
+      this.sceneRemoveCandidate = null;
+      this.synthActionMode = null;
+      this.synthRemoveCandidate = null;
       this.queuedSceneIdx = null;
       this.queuedSwitchSwept = null;
       this.queuedNextTargets = null;
@@ -4882,8 +4991,98 @@
     toggleCopyPresetMode(mode = 'from') {
       const nextMode = this.copyMode === mode ? null : mode;
       this.copyMode = nextMode;
+      this.sceneRemoveCandidate = null;
+      if (nextMode) {
+        this.sceneDrawerTab = null;
+      }
       this.syncScenePadsUI();
       this.audio.playUiClick(Boolean(nextMode));
+    }
+
+    toggleSceneDrawerTab(tab) {
+      const nextTab = this.sceneDrawerTab === tab ? null : tab;
+      this.sceneDrawerTab = nextTab;
+      if (nextTab) {
+        this.copyMode = null;
+        this.sceneRemoveCandidate = null;
+      }
+      this.syncScenePadsUI();
+      if (nextTab === 'rename') {
+        const inp = document.getElementById('input-scene-name');
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+      }
+      this.audio.playUiClick(Boolean(nextTab));
+    }
+
+    applySceneRename(rawName) {
+      const sc = this.getEditScene();
+      sc.customName = typeof rawName === 'string' ? rawName.trim().slice(0, 16) : '';
+      this.sceneDrawerTab = null;
+      this.syncScenePadsUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(true);
+      this.showLiveIoFeedback(
+        sc.customName
+          ? `✓ PRESET #${this.editingSceneIdx + 1} RENOMEADO: "${sc.customName}"`
+          : `✓ NOME PADRÃO RESTAURADO NO PRESET #${this.editingSceneIdx + 1}`,
+        'ok',
+        2200
+      );
+    }
+
+    applyScenePalette(paletteId) {
+      const sc = this.getEditScene();
+      sc.colorPalette = CUSTOM_PALETTES[paletteId] ? paletteId : 'default';
+      this.syncScenePadsUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(true);
+    }
+
+    renderSceneMetaDrawer() {
+      const drawer = document.getElementById('scene-meta-drawer');
+      const renameRow = document.getElementById('scene-rename-row');
+      const colorRow = document.getElementById('scene-color-row');
+      if (!drawer || !renameRow || !colorRow) return;
+
+      const tab = this.sceneDrawerTab;
+      drawer.hidden = !tab;
+      renameRow.hidden = tab !== 'rename';
+      colorRow.hidden = tab !== 'color';
+
+      const sc = this.getEditScene();
+      if (tab === 'rename') {
+        const inp = document.getElementById('input-scene-name');
+        if (inp && document.activeElement !== inp) {
+          inp.value = sc.customName || '';
+        }
+      } else if (tab === 'color') {
+        const swatches = document.getElementById('scene-palette-swatches');
+        if (swatches) {
+          swatches.innerHTML = '';
+          const activeId = sc.colorPalette || 'default';
+          Object.values(CUSTOM_PALETTES).forEach((pal) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'palette-swatch-btn';
+            if (pal.id === activeId) btn.classList.add('is-active');
+            btn.dataset.paletteId = pal.id;
+
+            const chip = document.createElement('span');
+            chip.className = 'palette-swatch-chip';
+            chip.style.background = pal.accent || 'var(--magenta-neon)';
+            btn.appendChild(chip);
+            btn.appendChild(document.createTextNode(pal.name));
+
+            btn.addEventListener('click', () => {
+              this.applyScenePalette(pal.id);
+            });
+            swatches.appendChild(btn);
+          });
+        }
+      }
     }
 
     _afterSceneOverwritten(destIdx) {
@@ -4964,6 +5163,8 @@
         return;
       }
       this.copyMode = null;
+      this.sceneRemoveCandidate = null;
+      this.sceneDrawerTab = null;
       const newIdx = this.scenes.length;
       const newSc = this._createEmptyFallbackScene(newIdx);
       this.scenes.push(newSc);
@@ -4980,6 +5181,8 @@
     removeLiveScene(rmIdx) {
       if (rmIdx < MIN_LIVE_SCENES || rmIdx >= this.scenes.length) return;
       this.copyMode = null;
+      this.sceneRemoveCandidate = null;
+      this.sceneDrawerTab = null;
       const wasPlayingRemoved = rmIdx === this.playingSceneIdx;
       const wasQueuedRemoved = rmIdx === this.queuedSceneIdx;
 
@@ -5031,6 +5234,25 @@
       }
       if (this.copyMode === 'to') {
         this.copyCurrentPresetIntoTarget(targetIdx);
+        return;
+      }
+      if (this.copyMode === 'remove') {
+        if (targetIdx < MIN_LIVE_SCENES) {
+          this.showLiveIoFeedback(
+            `⚠ OS ${MIN_LIVE_SCENES} PRESETS PADRÃO NÃO PODEM SER REMOVIDOS`,
+            'warn',
+            2600
+          );
+          this.audio.playUiClick(false);
+          return;
+        }
+        if (this.sceneRemoveCandidate === targetIdx) {
+          this.removeLiveScene(targetIdx);
+          return;
+        }
+        this.sceneRemoveCandidate = targetIdx;
+        this.syncScenePadsUI();
+        this.audio.playUiClick(true);
         return;
       }
 
@@ -5143,10 +5365,18 @@
       if (grid) {
         grid.innerHTML = '';
         for (let idx = 0; idx < this.scenes.length; idx++) {
+          const sc = this.scenes[idx];
           const isPlaying = idx === this.playingSceneIdx;
           const isQueued = idx === this.queuedSceneIdx;
           const isEditing = idx === this.editingSceneIdx;
-          const isCopyOption = Boolean(this.copyMode) && !isEditing;
+          const isCopyOption =
+            (this.copyMode === 'from' || this.copyMode === 'to') && !isEditing;
+          const isRemoveMode = this.copyMode === 'remove';
+          const isLockedBase = isRemoveMode && idx < MIN_LIVE_SCENES;
+          const isRemoveCandidate =
+            isRemoveMode && this.sceneRemoveCandidate === idx;
+          const isRemoveTarget =
+            isRemoveMode && idx >= MIN_LIVE_SCENES && !isRemoveCandidate;
 
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -5156,10 +5386,24 @@
           btn.classList.toggle('is-queued', isQueued);
           btn.classList.toggle('is-editing', isEditing);
           btn.classList.toggle('is-copy-source', isCopyOption);
+          btn.classList.toggle('is-locked-base', isLockedBase);
+          btn.classList.toggle('is-remove-target', isRemoveTarget);
+          btn.classList.toggle('is-remove-candidate', isRemoveCandidate);
+
+          const pal = CUSTOM_PALETTES[sc.colorPalette || 'default'];
+          if (pal && pal.accent) {
+            btn.style.setProperty('--preset-accent', pal.accent);
+            btn.style.setProperty('--preset-card-bg', pal.panelBg);
+          }
 
           const numSpan = document.createElement('span');
           numSpan.className = 'scene-sq-num';
-          numSpan.textContent = String(idx + 1);
+          if (sc.customName) {
+            numSpan.classList.add('has-custom-name');
+            numSpan.textContent = sc.customName;
+          } else {
+            numSpan.textContent = String(idx + 1);
+          }
 
           const badgeSpan = document.createElement('span');
           badgeSpan.className = 'scene-sq-state';
@@ -5171,6 +5415,14 @@
             badgeSpan.textContent = isEditing
               ? 'ORIGEM'
               : `#${this.editingSceneIdx + 1} → AQUI`;
+          } else if (isRemoveMode) {
+            if (isLockedBase) {
+              badgeSpan.textContent = 'PADRÃO';
+            } else if (isRemoveCandidate) {
+              badgeSpan.textContent = 'CONFIRMAR?';
+            } else {
+              badgeSpan.textContent = 'SELECIONAR';
+            }
           } else if (isPlaying) {
             badgeSpan.textContent = '● NO AR';
           } else if (isQueued) {
@@ -5184,20 +5436,6 @@
           btn.appendChild(numSpan);
           btn.appendChild(badgeSpan);
 
-          if (idx >= MIN_LIVE_SCENES) {
-            const rmBtn = document.createElement('span');
-            rmBtn.className = 'scene-remove-btn';
-            rmBtn.title = `Remover Preset ${idx + 1}`;
-            rmBtn.setAttribute('role', 'button');
-            rmBtn.setAttribute('aria-label', `Remover Preset ${idx + 1}`);
-            rmBtn.textContent = '✕';
-            rmBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              this.removeLiveScene(idx);
-            });
-            btn.appendChild(rmBtn);
-          }
-
           btn.addEventListener('click', () => {
             this.audio.unlockOnGesture();
             this.requestSceneSwitch(idx);
@@ -5205,19 +5443,6 @@
           });
 
           grid.appendChild(btn);
-        }
-
-        if (this.scenes.length < MAX_LIVE_SCENES) {
-          const addBtn = document.createElement('button');
-          addBtn.type = 'button';
-          addBtn.id = 'btn-add-scene';
-          addBtn.className = 'scene-add-btn';
-          addBtn.title = `Adicionar novo Preset (${this.scenes.length}/${MAX_LIVE_SCENES})`;
-          addBtn.innerHTML = '<span>+</span><span class="scene-add-sub">NOVO</span>';
-          addBtn.addEventListener('click', () => {
-            this.addLiveScene();
-          });
-          grid.appendChild(addBtn);
         }
       }
 
@@ -5235,6 +5460,16 @@
             this.editingSceneIdx + 1
           }`;
           statusEl.classList.add('is-waiting');
+        } else if (this.copyMode === 'remove') {
+          statusEl.hidden = false;
+          if (this.sceneRemoveCandidate !== null) {
+            statusEl.textContent = `CLIQUE EM CONFIRMAR P/ EXCLUIR PRESET #${
+              this.sceneRemoveCandidate + 1
+            }`;
+          } else {
+            statusEl.textContent = `SELECIONE UM PRESET EXTRA (5–${this.scenes.length}) P/ REMOVER`;
+          }
+          statusEl.classList.add('is-waiting');
         } else if (this.queuedSceneIdx !== null) {
           statusEl.hidden = false;
           statusEl.textContent = `#${this.playingSceneIdx + 1} → #${
@@ -5246,6 +5481,27 @@
           statusEl.textContent = '';
           statusEl.classList.remove('is-waiting');
         }
+      }
+
+      const btnAddScene = document.getElementById('btn-add-scene');
+      if (btnAddScene) {
+        btnAddScene.disabled = this.scenes.length >= MAX_LIVE_SCENES;
+        btnAddScene.title = `Adicionar Preset (${this.scenes.length}/${MAX_LIVE_SCENES})`;
+      }
+
+      const btnRemoveScene = document.getElementById('btn-remove-scene');
+      if (btnRemoveScene) {
+        const hasExtras = this.scenes.length > MIN_LIVE_SCENES;
+        const armed = this.copyMode === 'remove';
+        const hasCand = armed && this.sceneRemoveCandidate !== null;
+        btnRemoveScene.disabled = !hasExtras && !armed;
+        btnRemoveScene.classList.toggle('is-remove-armed', armed && !hasCand);
+        btnRemoveScene.classList.toggle('is-remove-confirm', hasCand);
+        btnRemoveScene.textContent = hasCand
+          ? `⚠ CONFIRMAR #${this.sceneRemoveCandidate + 1}?`
+          : armed
+          ? '✕ CANCELAR'
+          : '✕ REMOVER';
       }
 
       const btnCopyFrom = document.getElementById('btn-copy-from');
@@ -5261,6 +5517,18 @@
         btnCopyTo.classList.toggle('is-armed', armed);
         btnCopyTo.textContent = armed ? '✕ CANCELAR' : 'COPIAR PARA';
       }
+
+      const btnRenameScene = document.getElementById('btn-rename-scene');
+      if (btnRenameScene) {
+        btnRenameScene.classList.toggle('is-armed', this.sceneDrawerTab === 'rename');
+      }
+
+      const btnColorScene = document.getElementById('btn-color-scene');
+      if (btnColorScene) {
+        btnColorScene.classList.toggle('is-armed', this.sceneDrawerTab === 'color');
+      }
+
+      this.renderSceneMetaDrawer();
     }
 
     _reanchorAudioClock(frameTimeSec) {
@@ -5647,7 +5915,10 @@
       if (!this.hoverOrbit) return;
       const ctx = this.ctx;
       const { r, x, y, snappedAngle } = this.hoverOrbit;
-      const curVis = SYNTH_VISUALS[this.activeSynthIdx];
+      const curVis = this._getEffectiveSynthVisual(
+        this.getActiveSynth(),
+        this.activeSynthIdx
+      );
 
       drawPixelCircle(ctx, CENTER, CENTER, r, curVis.fill, 3);
 
@@ -5671,7 +5942,10 @@
 
       for (let i = 0; i < this.targets.length; i++) {
         const t = this.targets[i];
-        const vis = SYNTH_VISUALS[t.synthIdx] || SYNTH_VISUALS[0];
+        const vis = this._getEffectiveSynthVisual(
+          this.getPlayScene().synths[t.synthIdx],
+          t.synthIdx
+        );
         const px = Math.round(t.x);
         const py = Math.round(t.y);
         const pulse = Math.sin(t.age * 5.5 + t.pulseOffset);
@@ -5876,7 +6150,10 @@
       }
 
       const curSynth = this.getActiveSynth();
-      const curVis = SYNTH_VISUALS[this.activeSynthIdx];
+      const curVis = this._getEffectiveSynthVisual(
+        this.getActiveSynth(),
+        this.activeSynthIdx
+      );
       if (curSynth.enabled && curSynth.spawnMode !== 'random') {
         for (let s = 0; s < curSynth.rhythmSteps; s++) {
           const val = curSynth.rhythmPattern[s];
@@ -6058,7 +6335,7 @@
         curSynth.loopFactor === 2 ? Math.floor(curSynth.baseSteps / cols) : -1;
 
       container.innerHTML = '';
-      const curVis = SYNTH_VISUALS[this.activeSynthIdx] || SYNTH_VISUALS[0];
+      const curVis = this._getEffectiveSynthVisual(curSynth, this.activeSynthIdx);
       container.style.setProperty('--active-synth-color', curVis.outer);
       container.style.setProperty('--active-synth-step-bg', curVis.halo);
       container.style.setProperty('--active-synth-accent-bg', curVis.outer);
@@ -6368,6 +6645,180 @@
       }
     }
 
+    _getEffectiveSynthVisual(synth, sIdx) {
+      const base = SYNTH_VISUALS[sIdx] || SYNTH_VISUALS[0];
+      const palId = (synth && synth.colorPalette) || 'default';
+      const pal = CUSTOM_PALETTES[palId];
+      if (!pal || !pal.accent) return base;
+      return {
+        ...base,
+        outer: pal.accent,
+        inner: pal.accent,
+        halo: pal.stepBg || base.halo,
+      };
+    }
+
+    cloneSynthInto(srcSynth, destScene, destIdx) {
+      const len = destScene.synths[destIdx]
+        ? destScene.synths[destIdx].rhythmSteps
+        : srcSynth.rhythmSteps;
+      const cloned = this._makeSynthState(destIdx, {
+        ...srcSynth,
+        rhythmPattern: (srcSynth.rhythmPattern || []).slice(),
+        stepNotes: (srcSynth.stepNotes || []).slice(),
+        lfoTargets: { ...(srcSynth.lfoTargets || {}) },
+        customName: srcSynth.customName || '',
+        colorPalette: srcSynth.colorPalette || 'default',
+      });
+      cloned.synthIdx = destIdx;
+      destScene.synths[destIdx] = cloned;
+      this.audio.warmSynthPatch(cloned);
+      if (destScene === this.getPlayScene() && this.isEditingLive()) {
+        this.populateRhythmStepsForSynth(destIdx);
+      } else if (this.queuedSceneIdx === this.editingSceneIdx) {
+        this.queuedNextTargets = null;
+      }
+      return len;
+    }
+
+    toggleSynthActionMode(mode) {
+      const nextMode = this.synthActionMode === mode ? null : mode;
+      this.synthActionMode = nextMode;
+      this.synthRemoveCandidate = null;
+      if (nextMode) {
+        this.synthDrawerTab = null;
+      }
+      this.syncActiveSynthUI();
+      this.audio.playUiClick(Boolean(nextMode));
+    }
+
+    copySynthFromSourceIntoCurrent(srcIdx) {
+      const sc = this.getEditScene();
+      const destIdx = this.activeSynthIdx;
+      this.synthActionMode = null;
+      if (srcIdx < 0 || srcIdx >= sc.synths.length || srcIdx === destIdx) {
+        this.syncActiveSynthUI();
+        this.audio.playUiClick(false);
+        return;
+      }
+      this.cloneSynthInto(sc.synths[srcIdx], sc, destIdx);
+      this.syncActiveSynthUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(true);
+      this.showLiveIoFeedback(
+        `✓ SYNTH ${srcIdx + 1} COPIADO PARA SYNTH ${destIdx + 1}!`,
+        'ok',
+        2400
+      );
+    }
+
+    copyCurrentSynthIntoTarget(destIdx) {
+      const sc = this.getEditScene();
+      const srcIdx = this.activeSynthIdx;
+      this.synthActionMode = null;
+      if (destIdx < 0 || destIdx >= sc.synths.length || destIdx === srcIdx) {
+        this.syncActiveSynthUI();
+        this.audio.playUiClick(false);
+        return;
+      }
+      this.cloneSynthInto(sc.synths[srcIdx], sc, destIdx);
+      this.syncActiveSynthUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(true);
+      this.showLiveIoFeedback(
+        `✓ SYNTH ${srcIdx + 1} COPIADO PARA SYNTH ${destIdx + 1}!`,
+        'ok',
+        2400
+      );
+    }
+
+    toggleSynthDrawerTab(tab) {
+      const nextTab = this.synthDrawerTab === tab ? null : tab;
+      this.synthDrawerTab = nextTab;
+      if (nextTab) {
+        this.synthActionMode = null;
+        this.synthRemoveCandidate = null;
+      }
+      this.syncActiveSynthUI();
+      if (nextTab === 'rename') {
+        const inp = document.getElementById('input-synth-name');
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+      }
+      this.audio.playUiClick(Boolean(nextTab));
+    }
+
+    applySynthRename(rawName) {
+      const syn = this.getActiveSynth();
+      syn.customName = typeof rawName === 'string' ? rawName.trim().slice(0, 14) : '';
+      this.synthDrawerTab = null;
+      this.syncActiveSynthUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(true);
+      this.showLiveIoFeedback(
+        syn.customName
+          ? `✓ SYNTH ${this.activeSynthIdx + 1} RENOMEADO: "${syn.customName}"`
+          : `✓ NOME PADRÃO RESTAURADO NO SYNTH ${this.activeSynthIdx + 1}`,
+        'ok',
+        2200
+      );
+    }
+
+    applySynthPalette(paletteId) {
+      const syn = this.getActiveSynth();
+      syn.colorPalette = CUSTOM_PALETTES[paletteId] ? paletteId : 'default';
+      this.syncActiveSynthUI();
+      this.scheduleAutosave();
+      this.audio.playUiClick(true);
+    }
+
+    renderSynthMetaDrawer() {
+      const drawer = document.getElementById('synth-meta-drawer');
+      const renameRow = document.getElementById('synth-rename-row');
+      const colorRow = document.getElementById('synth-color-row');
+      if (!drawer || !renameRow || !colorRow) return;
+
+      const tab = this.synthDrawerTab;
+      drawer.hidden = !tab;
+      renameRow.hidden = tab !== 'rename';
+      colorRow.hidden = tab !== 'color';
+
+      const syn = this.getActiveSynth();
+      if (tab === 'rename') {
+        const inp = document.getElementById('input-synth-name');
+        if (inp && document.activeElement !== inp) {
+          inp.value = syn.customName || '';
+        }
+      } else if (tab === 'color') {
+        const swatches = document.getElementById('synth-palette-swatches');
+        if (swatches) {
+          swatches.innerHTML = '';
+          const activeId = syn.colorPalette || 'default';
+          Object.values(CUSTOM_PALETTES).forEach((pal) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'palette-swatch-btn';
+            if (pal.id === activeId) btn.classList.add('is-active');
+            btn.dataset.paletteId = pal.id;
+
+            const chip = document.createElement('span');
+            chip.className = 'palette-swatch-chip';
+            chip.style.background =
+              pal.accent || (SYNTH_VISUALS[this.activeSynthIdx] || SYNTH_VISUALS[0]).outer;
+            btn.appendChild(chip);
+            btn.appendChild(document.createTextNode(pal.name));
+
+            btn.addEventListener('click', () => {
+              this.applySynthPalette(pal.id);
+            });
+            swatches.appendChild(btn);
+          });
+        }
+      }
+    }
+
     addSynthToEditScene() {
       const sc = this.getEditScene();
       if (sc.synths.length >= MAX_SYNTHS) {
@@ -6375,6 +6826,9 @@
         this.audio.playUiClick(false);
         return;
       }
+      this.synthActionMode = null;
+      this.synthRemoveCandidate = null;
+      this.synthDrawerTab = null;
       const newIdx = sc.synths.length;
       const newSynth = this._makeSynthState(newIdx, {
         enabled: true,
@@ -6406,6 +6860,9 @@
     removeSynthFromEditScene(sIdx) {
       const sc = this.getEditScene();
       if (sIdx < MIN_SYNTHS || sIdx >= sc.synths.length) return;
+      this.synthActionMode = null;
+      this.synthRemoveCandidate = null;
+      this.synthDrawerTab = null;
       sc.synths.splice(sIdx, 1);
       for (let i = 0; i < sc.synths.length; i++) {
         sc.synths[i].synthIdx = i;
@@ -6438,14 +6895,27 @@
         this.activeSynthIdx = Math.max(0, editScene.synths.length - 1);
       }
       const idx = this.activeSynthIdx;
+      const mode = this.synthActionMode;
       bar.innerHTML = '';
 
       editScene.synths.forEach((sObj, sIdx) => {
-        const vis = SYNTH_VISUALS[sIdx] || SYNTH_VISUALS[0];
+        const vis = this._getEffectiveSynthVisual(sObj, sIdx);
+        const isLockedBase = mode === 'remove' && sIdx < MIN_SYNTHS;
+        const isRemoveCandidate =
+          mode === 'remove' && this.synthRemoveCandidate === sIdx;
+        const isRemoveTarget =
+          mode === 'remove' && sIdx >= MIN_SYNTHS && !isRemoveCandidate;
+        const isCopyOption =
+          (mode === 'copy_from' || mode === 'copy_to') && sIdx !== idx;
+
         const item = document.createElement('div');
         item.className = 'synth-tab-item';
         if (sIdx === idx) item.classList.add('is-selected');
         if (!sObj.enabled) item.classList.add('is-disabled');
+        if (isCopyOption) item.classList.add('is-copy-source');
+        if (isLockedBase) item.classList.add('is-locked-base');
+        if (isRemoveTarget) item.classList.add('is-remove-target');
+        if (isRemoveCandidate) item.classList.add('is-remove-candidate');
         item.dataset.synth = String(sIdx);
         item.style.setProperty('--active-synth-color', vis.outer);
 
@@ -6458,8 +6928,37 @@
         dot.className = 'synth-color-dot';
         dot.style.background = vis.outer;
         selBtn.appendChild(dot);
-        selBtn.appendChild(document.createTextNode(` SYNTH ${sIdx + 1}`));
+
+        const displayName = sObj.customName ? sObj.customName : `SYNTH ${sIdx + 1}`;
+        selBtn.appendChild(document.createTextNode(` ${displayName}`));
         selBtn.addEventListener('click', () => {
+          if (this.synthActionMode === 'copy_from') {
+            this.copySynthFromSourceIntoCurrent(sIdx);
+            return;
+          }
+          if (this.synthActionMode === 'copy_to') {
+            this.copyCurrentSynthIntoTarget(sIdx);
+            return;
+          }
+          if (this.synthActionMode === 'remove') {
+            if (sIdx < MIN_SYNTHS) {
+              this.showLiveIoFeedback(
+                `⚠ OS ${MIN_SYNTHS} SYNTHS PADRÃO NÃO PODEM SER REMOVIDOS`,
+                'warn',
+                2600
+              );
+              this.audio.playUiClick(false);
+              return;
+            }
+            if (this.synthRemoveCandidate === sIdx) {
+              this.removeSynthFromEditScene(sIdx);
+              return;
+            }
+            this.synthRemoveCandidate = sIdx;
+            this.syncActiveSynthUI();
+            this.audio.playUiClick(true);
+            return;
+          }
           if (sIdx === this.activeSynthIdx) return;
           this.activeSynthIdx = sIdx;
           this.syncActiveSynthUI();
@@ -6470,7 +6969,7 @@
         pwrBtn.type = 'button';
         pwrBtn.className = 'synth-tab-power';
         pwrBtn.dataset.synthPower = String(sIdx);
-        pwrBtn.title = `Ligar/Desligar Synth ${sIdx + 1}`;
+        pwrBtn.title = `Ligar/Desligar ${displayName}`;
         pwrBtn.textContent = sObj.enabled ? 'ON' : 'OFF';
         pwrBtn.classList.toggle('is-on', sObj.enabled);
         pwrBtn.addEventListener('click', (e) => {
@@ -6481,35 +6980,8 @@
 
         item.appendChild(selBtn);
         item.appendChild(pwrBtn);
-
-        if (sIdx >= MIN_SYNTHS) {
-          const rmBtn = document.createElement('button');
-          rmBtn.type = 'button';
-          rmBtn.className = 'synth-tab-remove';
-          rmBtn.title = `Remover Synth ${sIdx + 1}`;
-          rmBtn.textContent = '✕';
-          rmBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.removeSynthFromEditScene(sIdx);
-          });
-          item.appendChild(rmBtn);
-        }
-
         bar.appendChild(item);
       });
-
-      if (editScene.synths.length < MAX_SYNTHS) {
-        const addBtn = document.createElement('button');
-        addBtn.type = 'button';
-        addBtn.id = 'btn-add-synth';
-        addBtn.className = 'synth-add-btn';
-        addBtn.title = `Adicionar Synth (${editScene.synths.length}/${MAX_SYNTHS})`;
-        addBtn.textContent = '+';
-        addBtn.addEventListener('click', () => {
-          this.addSynthToEditScene();
-        });
-        bar.appendChild(addBtn);
-      }
     }
 
     syncActiveSynthUI() {
@@ -6519,7 +6991,8 @@
       }
       const idx = this.activeSynthIdx;
       const syn = editScene.synths[idx];
-      const vis = SYNTH_VISUALS[idx] || SYNTH_VISUALS[0];
+      const vis = this._getEffectiveSynthVisual(syn, idx);
+      const pal = CUSTOM_PALETTES[syn.colorPalette || 'default'] || CUSTOM_PALETTES.default;
 
       this.renderSynthTabsBar();
 
@@ -6527,14 +7000,102 @@
       if (editorShell) {
         editorShell.dataset.synthIdx = String(idx);
         editorShell.style.setProperty('--active-synth-color', vis.outer);
+        editorShell.style.setProperty('--active-synth-step-bg', vis.halo);
+        editorShell.style.setProperty('--active-synth-accent-bg', vis.outer);
+        if (pal.panelBg) {
+          editorShell.style.setProperty('--synth-panel-bg', pal.panelBg);
+          editorShell.style.setProperty('--synth-inset-bg', pal.insetBg);
+          editorShell.style.setProperty('--synth-border-dim', pal.borderDim);
+          editorShell.classList.add('has-custom-palette');
+        } else {
+          editorShell.style.removeProperty('--synth-panel-bg');
+          editorShell.style.removeProperty('--synth-inset-bg');
+          editorShell.style.removeProperty('--synth-border-dim');
+          editorShell.classList.remove('has-custom-palette');
+        }
         editorShell.classList.toggle('synth-is-off', !syn.enabled);
       }
 
+      const btnAddSynth = document.getElementById('btn-add-synth');
+      if (btnAddSynth) {
+        btnAddSynth.disabled = editScene.synths.length >= MAX_SYNTHS;
+        btnAddSynth.title = `Adicionar Synth (${editScene.synths.length}/${MAX_SYNTHS})`;
+      }
+
+      const btnRemoveSynth = document.getElementById('btn-remove-synth');
+      if (btnRemoveSynth) {
+        const hasExtras = editScene.synths.length > MIN_SYNTHS;
+        const armed = this.synthActionMode === 'remove';
+        const hasCand = armed && this.synthRemoveCandidate !== null;
+        btnRemoveSynth.disabled = !hasExtras && !armed;
+        btnRemoveSynth.classList.toggle('is-remove-armed', armed && !hasCand);
+        btnRemoveSynth.classList.toggle('is-remove-confirm', hasCand);
+        btnRemoveSynth.textContent = hasCand
+          ? `⚠ CONFIRMAR S${this.synthRemoveCandidate + 1}?`
+          : armed
+          ? '✕ CANCELAR'
+          : '✕ REMOVER';
+      }
+
+      const btnCopySynthFrom = document.getElementById('btn-copy-synth-from');
+      if (btnCopySynthFrom) {
+        const armed = this.synthActionMode === 'copy_from';
+        btnCopySynthFrom.classList.toggle('is-armed', armed);
+        btnCopySynthFrom.textContent = armed ? '✕ CANCELAR' : 'COPIAR DE';
+      }
+
+      const btnCopySynthTo = document.getElementById('btn-copy-synth-to');
+      if (btnCopySynthTo) {
+        const armed = this.synthActionMode === 'copy_to';
+        btnCopySynthTo.classList.toggle('is-armed', armed);
+        btnCopySynthTo.textContent = armed ? '✕ CANCELAR' : 'COPIAR PARA';
+      }
+
+      const btnRenameSynth = document.getElementById('btn-rename-synth');
+      if (btnRenameSynth) {
+        btnRenameSynth.classList.toggle('is-armed', this.synthDrawerTab === 'rename');
+      }
+
+      const btnColorSynth = document.getElementById('btn-color-synth');
+      if (btnColorSynth) {
+        btnColorSynth.classList.toggle('is-armed', this.synthDrawerTab === 'color');
+      }
+
+      const synthStatusEl = document.getElementById('synth-action-status');
+      if (synthStatusEl) {
+        if (this.synthActionMode === 'copy_from') {
+          synthStatusEl.hidden = false;
+          synthStatusEl.textContent = `CLIQUE NO SYNTH P/ COPIAR → SYNTH ${idx + 1}`;
+          synthStatusEl.classList.add('is-waiting');
+        } else if (this.synthActionMode === 'copy_to') {
+          synthStatusEl.hidden = false;
+          synthStatusEl.textContent = `CLIQUE ONDE SALVAR CÓPIA DO SYNTH ${idx + 1}`;
+          synthStatusEl.classList.add('is-waiting');
+        } else if (this.synthActionMode === 'remove') {
+          synthStatusEl.hidden = false;
+          if (this.synthRemoveCandidate !== null) {
+            synthStatusEl.textContent = `CLIQUE EM CONFIRMAR P/ EXCLUIR SYNTH ${
+              this.synthRemoveCandidate + 1
+            }`;
+          } else {
+            synthStatusEl.textContent = `SELECIONE UM SYNTH EXTRA (5–${editScene.synths.length}) P/ REMOVER`;
+          }
+          synthStatusEl.classList.add('is-waiting');
+        } else {
+          synthStatusEl.hidden = true;
+          synthStatusEl.textContent = '';
+          synthStatusEl.classList.remove('is-waiting');
+        }
+      }
+
+      this.renderSynthMetaDrawer();
+
       const btnSynthEnable = document.getElementById('btn-synth-enable');
       if (btnSynthEnable) {
+        const label = syn.customName ? syn.customName : `SYNTH ${idx + 1}`;
         btnSynthEnable.textContent = syn.enabled
-          ? `● SYNTH ${idx + 1}: ATIVO`
-          : `○ SYNTH ${idx + 1}: DESATIVADO`;
+          ? `● ${label}: ATIVO`
+          : `○ ${label}: DESATIVADO`;
         btnSynthEnable.classList.toggle('is-on', syn.enabled);
       }
 
@@ -6999,7 +7560,23 @@
 
       this.syncScaleOctaveSelectorsUI();
 
-      // Live Set: Quadradinhos dinâmicos de Preset + botões COPIAR DE / COPIAR PARA
+      // Live Set: Barra horizontal de ações (Adicionar, Remover c/ confirmação, Copiar, Renomear, Cor)
+      const btnAddScene = document.getElementById('btn-add-scene');
+      if (btnAddScene) {
+        btnAddScene.addEventListener('click', () => {
+          this.addLiveScene();
+        });
+      }
+      const btnRemoveScene = document.getElementById('btn-remove-scene');
+      if (btnRemoveScene) {
+        btnRemoveScene.addEventListener('click', () => {
+          if (this.copyMode === 'remove' && this.sceneRemoveCandidate !== null) {
+            this.removeLiveScene(this.sceneRemoveCandidate);
+          } else {
+            this.toggleCopyPresetMode('remove');
+          }
+        });
+      }
       const btnCopyFrom = document.getElementById('btn-copy-from');
       if (btnCopyFrom) {
         btnCopyFrom.addEventListener('click', () => {
@@ -7010,6 +7587,89 @@
       if (btnCopyTo) {
         btnCopyTo.addEventListener('click', () => {
           this.toggleCopyPresetMode('to');
+        });
+      }
+      const btnRenameScene = document.getElementById('btn-rename-scene');
+      if (btnRenameScene) {
+        btnRenameScene.addEventListener('click', () => {
+          this.toggleSceneDrawerTab('rename');
+        });
+      }
+      const btnColorScene = document.getElementById('btn-color-scene');
+      if (btnColorScene) {
+        btnColorScene.addEventListener('click', () => {
+          this.toggleSceneDrawerTab('color');
+        });
+      }
+      const inputSceneName = document.getElementById('input-scene-name');
+      const btnSceneNameOk = document.getElementById('btn-scene-name-ok');
+      if (btnSceneNameOk && inputSceneName) {
+        btnSceneNameOk.addEventListener('click', () => {
+          this.applySceneRename(inputSceneName.value);
+        });
+        inputSceneName.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            this.applySceneRename(inputSceneName.value);
+          }
+        });
+      }
+
+      // Synths: Barra horizontal de ações (Adicionar, Remover c/ confirmação, Copiar, Renomear, Cor)
+      const btnAddSynth = document.getElementById('btn-add-synth');
+      if (btnAddSynth) {
+        btnAddSynth.addEventListener('click', () => {
+          this.addSynthToEditScene();
+        });
+      }
+      const btnRemoveSynth = document.getElementById('btn-remove-synth');
+      if (btnRemoveSynth) {
+        btnRemoveSynth.addEventListener('click', () => {
+          if (
+            this.synthActionMode === 'remove' &&
+            this.synthRemoveCandidate !== null
+          ) {
+            this.removeSynthFromEditScene(this.synthRemoveCandidate);
+          } else {
+            this.toggleSynthActionMode('remove');
+          }
+        });
+      }
+      const btnCopySynthFrom = document.getElementById('btn-copy-synth-from');
+      if (btnCopySynthFrom) {
+        btnCopySynthFrom.addEventListener('click', () => {
+          this.toggleSynthActionMode('copy_from');
+        });
+      }
+      const btnCopySynthTo = document.getElementById('btn-copy-synth-to');
+      if (btnCopySynthTo) {
+        btnCopySynthTo.addEventListener('click', () => {
+          this.toggleSynthActionMode('copy_to');
+        });
+      }
+      const btnRenameSynth = document.getElementById('btn-rename-synth');
+      if (btnRenameSynth) {
+        btnRenameSynth.addEventListener('click', () => {
+          this.toggleSynthDrawerTab('rename');
+        });
+      }
+      const btnColorSynth = document.getElementById('btn-color-synth');
+      if (btnColorSynth) {
+        btnColorSynth.addEventListener('click', () => {
+          this.toggleSynthDrawerTab('color');
+        });
+      }
+      const inputSynthName = document.getElementById('input-synth-name');
+      const btnSynthNameOk = document.getElementById('btn-synth-name-ok');
+      if (btnSynthNameOk && inputSynthName) {
+        btnSynthNameOk.addEventListener('click', () => {
+          this.applySynthRename(inputSynthName.value);
+        });
+        inputSynthName.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            this.applySynthRename(inputSynthName.value);
+          }
         });
       }
 
@@ -8030,7 +8690,16 @@
             t.closest('#btn-factory-set') ||
             t.closest('#btn-copy-from') ||
             t.closest('#btn-copy-to') ||
+            t.closest('#btn-remove-scene') ||
+            t.closest('#btn-rename-scene') ||
+            t.closest('#btn-color-scene') ||
             t.closest('#btn-add-scene') ||
+            t.closest('#btn-copy-synth-from') ||
+            t.closest('#btn-copy-synth-to') ||
+            t.closest('#btn-remove-synth') ||
+            t.closest('#btn-rename-synth') ||
+            t.closest('#btn-color-synth') ||
+            t.closest('#btn-add-synth') ||
             t.closest('.synth-tab-select') ||
             t.closest('.drum-sample-btn')
           ) {
@@ -8045,8 +8714,32 @@
       }
 
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.recState === 'recording') {
-          this._acquireWakeLock();
+        if (document.hidden) {
+          // Mantém o sequenciador e o Lookahead Audio Scheduler vivos quando a aba vai p/ segundo plano
+          if (!this._bgAudioTimer) {
+            this._bgLastPerfMs = performance.now();
+            this._bgAudioTimer = setInterval(() => {
+              if (!document.hidden) return;
+              const nowMs = performance.now();
+              const rawDt = (nowMs - (this._bgLastPerfMs || nowMs)) / 1000;
+              this._bgLastPerfMs = nowMs;
+              const dt = Math.min(0.25, Math.max(0, rawDt));
+              if (this.audio && this.audio.ctx && this.audio.ctx.state === 'suspended' && !this.config.paused) {
+                this.audio.ctx.resume().catch(() => {});
+              }
+              this.update(dt);
+              this.scheduleUpcomingAudio(nowMs * 0.001);
+            }, 75);
+          }
+        } else {
+          if (this._bgAudioTimer) {
+            clearInterval(this._bgAudioTimer);
+            this._bgAudioTimer = null;
+          }
+          this._reanchorAudioClock(performance.now() * 0.001);
+          if (this.recState === 'recording') {
+            this._acquireWakeLock();
+          }
         }
       });
 
